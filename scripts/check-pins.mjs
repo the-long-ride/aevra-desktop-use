@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Native platform dependencies are owned once by the canonical helper library.
+import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { overlayState } from "./prepare-helper.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export function validateLibraryBoundary(coreText) {
   const problems = [];
@@ -29,6 +31,29 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exit(1);
+  }
+  const vendorDir = join(root, "vendor/aevra");
+  if (existsSync(join(vendorDir, ".git"))) {
+    const dirty = execFileSync("git", ["status", "--short"], {
+      cwd: vendorDir,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+    if (dirty) {
+      const manifest = JSON.parse(
+        readFileSync(join(root, "patches/helper-parity.json"), "utf8"),
+      );
+      let state = "unknown";
+      try {
+        state = overlayState(vendorDir, manifest);
+      } catch (error) {
+        state = error instanceof Error ? error.message : String(error);
+      }
+      const count = dirty.split(/\r?\n/).length;
+      console.log(
+        `vendor/aevra working tree has ${count} modified/untracked path(s) (helper overlay: ${state})`,
+      );
+    }
   }
   console.log("canonical library boundary OK");
 }

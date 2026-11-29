@@ -160,3 +160,50 @@ test("desktop ACL handles include Win32-required object rights", () => {
     /ValidateDesktopAccess\(\)/,
   );
 });
+
+test("release packages separated headless CLI core and full Desktop UI app with installers", () => {
+  assert.match(release, /--no-default-features --bin aevra-desktop-cli/);
+  assert.match(release, /--bin aevra-desktop\b/);
+  assert.match(release, /aevra-desktop-cli-win32-x64/);
+  assert.match(release, /aevra-desktop-cli-darwin-arm64/);
+  assert.match(release, /aevra-desktop-cli-linux-x64/);
+  for (const script of [
+    "packaging/installers/install-cli.sh",
+    "packaging/installers/install-cli.ps1",
+    "packaging/installers/install-desktop.sh",
+    "packaging/installers/install-desktop.ps1",
+  ]) {
+    assert.ok(readFileSync(script, "utf8").length > 0, script);
+  }
+  const macPkg = release.slice(
+    release.indexOf("Package (macOS)"),
+    release.indexOf("Package (Linux)"),
+  );
+  assert.match(macPkg, /install-desktop\.sh/);
+  assert.match(
+    ci,
+    /cargo clippy -p desktop-app --no-default-features --all-targets --locked -- -D warnings/,
+  );
+  assert.match(
+    ci,
+    /cargo test -p desktop-app --no-default-features --lib --locked/,
+  );
+});
+
+test("Windows installers extend the user PATH without flattening REG_EXPAND_SZ", () => {
+  for (const script of [
+    "packaging/installers/install-cli.ps1",
+    "packaging/installers/install-desktop.ps1",
+  ]) {
+    const text = readFileSync(script, "utf8");
+    assert.doesNotMatch(
+      text,
+      /SetEnvironmentVariable\(\s*"Path"/i,
+      `${script} must not rewrite PATH as REG_SZ`,
+    );
+    assert.match(text, /DoNotExpandEnvironmentNames/, script);
+    assert.match(text, /GetValueKind\("Path"\)/, script);
+    assert.match(text, /SetValue\("Path", \$next, \$kind\)/, script);
+    assert.match(text, /Add-UserPathEntry -Dir \$InstallDir/, script);
+  }
+});

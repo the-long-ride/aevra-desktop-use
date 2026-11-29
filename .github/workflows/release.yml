@@ -59,27 +59,37 @@ jobs:
           - {
               os: windows-latest,
               artifact: aevra-desktop-win32-x64,
+              cli_artifact: aevra-desktop-cli-win32-x64,
               kind: windows,
             }
           - {
               os: windows-11-arm,
               artifact: aevra-desktop-win32-arm64,
+              cli_artifact: aevra-desktop-cli-win32-arm64,
               kind: windows,
             }
           - {
               os: macos-latest,
               artifact: aevra-desktop-darwin-arm64,
+              cli_artifact: aevra-desktop-cli-darwin-arm64,
               kind: macos,
             }
           - {
               os: macos-15-intel,
               artifact: aevra-desktop-darwin-x64,
+              cli_artifact: aevra-desktop-cli-darwin-x64,
               kind: macos,
             }
-          - { os: ubuntu-22.04, artifact: aevra-desktop-linux-x64, kind: linux }
+          - {
+              os: ubuntu-22.04,
+              artifact: aevra-desktop-linux-x64,
+              cli_artifact: aevra-desktop-cli-linux-x64,
+              kind: linux,
+            }
           - {
               os: ubuntu-22.04-arm,
               artifact: aevra-desktop-linux-arm64,
+              cli_artifact: aevra-desktop-cli-linux-arm64,
               kind: linux,
             }
     env:
@@ -124,8 +134,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build release
-        run: cargo build --release --locked
+      - name: Build release (Desktop App + Headless CLI Core)
+        run: |
+          cargo build --release --locked --bin aevra-desktop
+          cargo build --release --locked -p desktop-app --no-default-features --bin aevra-desktop-cli
 
       - name: Package (Windows)
         if: matrix.kind == 'windows'
@@ -134,16 +146,27 @@ jobs:
           $dir = "dist/${{ matrix.artifact }}"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item target/release/aevra-desktop.exe $dir
+          Copy-Item packaging/installers/install-desktop.ps1 $dir
           Copy-Item LICENSE $dir
           Copy-Item README.md $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/${{ matrix.artifact }}.zip"
           Remove-Item -Recurse -Force $dir
 
+          $cliDir = "dist/${{ matrix.cli_artifact }}"
+          New-Item -ItemType Directory -Force $cliDir | Out-Null
+          Copy-Item target/release/aevra-desktop-cli.exe $cliDir
+          Copy-Item packaging/installers/install-cli.ps1 $cliDir
+          Copy-Item LICENSE $cliDir
+          Copy-Item README.md $cliDir
+          Compress-Archive -Path "$cliDir/*" -DestinationPath "dist/${{ matrix.cli_artifact }}.zip"
+          Remove-Item -Recurse -Force $cliDir
+
       - name: Package (macOS)
         if: matrix.kind == 'macos'
         shell: bash
         run: |
-          app="dist/aevra-desktop.app"
+          pkg="dist/macos-desktop"
+          app="$pkg/aevra-desktop.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp target/release/aevra-desktop "$app/Contents/MacOS/aevra-desktop"
           cp LICENSE "$app/Contents/Resources/LICENSE"
@@ -155,8 +178,17 @@ jobs:
           # consistent and the Accessibility grant sticks to it.
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          ditto -c -k --keepParent "$app" "dist/${{ matrix.artifact }}.zip"
-          rm -rf "$app"
+          cp packaging/installers/install-desktop.sh LICENSE README.md "$pkg/"
+          ditto -c -k "$pkg" "dist/${{ matrix.artifact }}.zip"
+          rm -rf "$pkg"
+
+          cliDir="dist/${{ matrix.cli_artifact }}"
+          mkdir -p "$cliDir"
+          cp target/release/aevra-desktop-cli "$cliDir/"
+          cp packaging/installers/install-cli.sh "$cliDir/"
+          cp LICENSE README.md "$cliDir/"
+          tar -C dist -czf "dist/${{ matrix.cli_artifact }}.tar.gz" "${{ matrix.cli_artifact }}"
+          rm -rf "$cliDir"
 
       - name: Package (Linux)
         if: matrix.kind == 'linux'
@@ -168,9 +200,19 @@ jobs:
           python3 vendor/aevra/helper/wayland/package-companion.py "$dir"
           cp packaging/linux/aevra-desktop.desktop "$dir/"
           cp packaging/icons/aevra-desktop-256.png "$dir/aevra-desktop.png"
+          cp packaging/installers/install-desktop.sh "$dir/"
           cp LICENSE README.md "$dir/"
           tar -C dist -czf "dist/${{ matrix.artifact }}.tar.gz" "${{ matrix.artifact }}"
           rm -rf "$dir"
+
+          cliDir="dist/${{ matrix.cli_artifact }}"
+          mkdir -p "$cliDir"
+          cp target/release/aevra-desktop-cli "$cliDir/"
+          python3 vendor/aevra/helper/wayland/package-companion.py "$cliDir"
+          cp packaging/installers/install-cli.sh "$cliDir/"
+          cp LICENSE README.md "$cliDir/"
+          tar -C dist -czf "dist/${{ matrix.cli_artifact }}.tar.gz" "${{ matrix.cli_artifact }}"
+          rm -rf "$cliDir"
 
       - uses: actions/upload-artifact@v6
         with:
