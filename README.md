@@ -1,11 +1,11 @@
 # aevra-desktop
 
-Current source release: **1.0.0**.
+Latest release: **1.0.0**. Current source version: **1.1.0** (not released yet; see the [changelog](CHANGELOG.md)).
 
 A native desktop-control MCP server. It runs the desktop backends from
 [aevra](https://github.com/the-long-ride/aevra) in-process and exposes the `desktop_*` tools to
 MCP clients over stdio and loopback HTTP. An allowlist that you manage in a tray icon and
-settings window decides which apps the tools can reach. Nothing is reachable until you add it.
+settings window decides which apps the tools can reach. By default nothing is reachable until you allow it (or turn on **Allow all apps** in the Apps tab; it can only be enabled from the Desktop app window, the CLI can turn it off but never on).
 
 ## Keep using your mouse while the agent works
 
@@ -52,7 +52,7 @@ The native UI now groups controls with clearer borders and spacing, uses Aevra's
 
 Window reads carry the original authorized identity and recheck the current allowlist before returning data. Disconnect/reconnect invalidates session generations, pending connect/read completions and stale refs/mappings. GNOME refuses Shell-owned keyboard input and handles decorated frame/buffer geometry; KDE wheel input accepts fractional native pointer positions.
 
-The additional native/UI work above remains recorded under [1.0.0](CHANGELOG.md#100---2026-10-19), with current source version **1.0.0**. Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
+The additional native/UI work above is recorded under [1.0.0](CHANGELOG.md#100---2026-10-19); the source tree is at the unreleased version **1.1.0**. Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
 
 ## Install
 
@@ -60,11 +60,13 @@ Download the archive for your platform from the
 [releases page](https://github.com/the-long-ride/aevra-desktop-use/releases) and check it against the
 `.sha256` file beside it.
 
-| Platform                    | Archive                                                              | Contents                      |
-| --------------------------- | -------------------------------------------------------------------- | ----------------------------- |
-| Windows x64 / arm64         | `aevra-desktop-win32-x64.zip`, `aevra-desktop-win32-arm64.zip`       | `aevra-desktop.exe`           |
-| macOS Apple silicon / Intel | `aevra-desktop-darwin-arm64.zip`, `aevra-desktop-darwin-x64.zip`     | `aevra-desktop.app`           |
-| Linux x64 / arm64           | `aevra-desktop-linux-x64.tar.gz`, `aevra-desktop-linux-arm64.tar.gz` | binary, `.desktop` file, icon |
+| Platform                    | Desktop App archive (`aevra-desktop`)                                  | Headless CLI archive (`aevra-desktop-cli`)                                       |
+| --------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Windows x64 / arm64         | `aevra-desktop-win32-x64.zip`, `aevra-desktop-win32-arm64.zip`         | `aevra-desktop-cli-win32-x64.zip`, `aevra-desktop-cli-win32-arm64.zip`           |
+| macOS Apple silicon / Intel | `aevra-desktop-darwin-arm64.zip`, `aevra-desktop-darwin-x64.zip`       | `aevra-desktop-cli-darwin-arm64.tar.gz`, `aevra-desktop-cli-darwin-x64.tar.gz`   |
+| Linux x64 / arm64           | `aevra-desktop-linux-x64.tar.gz`, `aevra-desktop-linux-arm64.tar.gz`   | `aevra-desktop-cli-linux-x64.tar.gz`, `aevra-desktop-cli-linux-arm64.tar.gz`     |
+
+`install-desktop.ps1` installs `aevra-desktop.exe` into `%LOCALAPPDATA%\aevra-desktop` and creates a Start Menu shortcut; `install-cli.ps1` installs `aevra-desktop-cli.exe` into `%LOCALAPPDATA%\aevra-desktop\bin`. Each adds its directory to the user's `PATH` (keeping existing `%VAR%` entries as they are). On macOS, the ad-hoc signed (not notarised) `.app` bundle holds its own **Accessibility** grant cleanly across MCP clients; the standalone bare `aevra-desktop-cli` binary inherits Accessibility permission only from the launching terminal app.
 
 ### Windows
 
@@ -124,9 +126,7 @@ Related controls are grouped with thin borders and extra padding. Settings secti
 larger gaps, and each app has its own outlined row for easier scanning.
 The window has three tabs:
 
-- **Apps** lists installed apps, with allowed, running and custom indicators. Search by name
-  or use **Rescan apps** to refresh discovery. Tick the ones MCP clients may use. **Add custom...** allows a
-  program that is not in the list, by path.
+- **Apps** includes an **Allow all apps for AI agents** switch at the top (keeps self-window, unverified WebView2, and password/credential guards active) plus the installed-app allowlist with allowed, running and custom indicators. Search by name, use **Rescan apps**, or **Add custom...** to allow by path.
 - **Activity** searches all retained calls across the current log and both rotated logs. Search
   tool, app or result text; filter by outcome or app; click a column heading to sort or reverse
   its order. Choose 25, 50 or 100 rows per page and use Previous/Next. Dates and times use UTC.
@@ -134,7 +134,7 @@ The window has three tabs:
   replacing unchanged results or flashing a refresh label. Search and filters share one row
   in wide windows and use two rows at narrower widths. Argument
   values and typed text are never recorded.
-- **Settings** has the HTTP server switch, the port and the token, plus config snippets to copy.
+- **Settings** includes **AI coding agents (MCP & Skill)** to detect and install/uninstall MCP configs and the canonical skill (`~/.agents/skill/aevra-desktop` symlinked into Claude Code, Codex, Antigravity, OpenCode, Devin CLI, Grok CLI, DeepSeek Harness, Hermes Agent, Pi, Cursor, Windsurf, Gemini CLI, and Kiro, with batch install/uninstall controls), plus HTTP server settings, port/token controls, and copy-ready snippets.
 
 The allowlist is the file below. Both `aevra-desktop mcp` and the HTTP server re-read it when it
 changes, so edits in the window apply to running clients at once.
@@ -145,9 +145,9 @@ changes, so edits in the window apply to running clients at once.
 | macOS    | `~/Library/Application Support/aevra-desktop/config.json`           |
 | Linux    | `$XDG_CONFIG_HOME/aevra-desktop/config.json` (default `~/.config/`) |
 
-Always refused, whatever the allowlist says: password, one-time-code and payment fields, values
+Always refused, whatever the allowlist or Allow-all toggle says: password, one-time-code and payment fields, values
 that look like card numbers or credentials, the secure desktop and elevated windows, and
-aevra-desktop's own window. Windows of apps that are not allowed are not listed.
+aevra-desktop's own window. Unless **Allow all apps** is enabled, windows of apps that are not allowed are not listed.
 
 ## Connect an MCP client
 
@@ -191,6 +191,25 @@ The server is off by default. The token is generated on first run; **Regenerate*
 and clients that still send the old one get 401. Treat it like a password: anyone who can reach
 loopback with the token can drive your allowed apps.
 
+The CLI only sends the token to a listener that first identifies itself as this server (an
+unauthenticated request must get the server's own `401` answer); any other service on the port
+never sees it, and the command runs in-process instead.
+
+#### Where the token is written
+
+With the HTTP transport (`agents install-mcp <agent> --transport http`, or the *Use HTTP transport* option in
+Settings) the token is copied, in plain text, into each agent's own MCP config as an
+`Authorization: Bearer <token>` header (or `http_headers` / `headers` in that agent's format):
+Claude Code `~/.claude.json`, Codex `~/.codex/config.toml`, Antigravity
+`~/.gemini/antigravity/mcp_config.json`, OpenCode `~/.config/opencode/opencode.json[c]`, Devin
+`mcp_config.json`, Grok `~/.grok/config.toml`, DeepSeek `mcp.json`, Hermes `~/.hermes/config.yaml`,
+Pi `~/.pi/agent/mcp.json`, Cursor `~/.cursor/mcp.json`, Windsurf
+`~/.codeium/windsurf/mcp_config.json`, Gemini CLI `~/.gemini/settings.json`, Kiro
+`~/.kiro/settings/mcp.json`. Those files are not managed by Aevra Desktop: keep them out of
+backups and repositories, and use **Regenerate** if one leaks. On Unix a new config is created with
+mode `0600` and an existing file keeps its permissions. The default stdio transport writes no
+token anywhere.
+
 ## Tools and platform support
 
 Seventeen tools, with the names and input schemas of aevra's desktop tools, minus
@@ -212,12 +231,28 @@ is invoked; the result says so (`focusChanged`) and the lease is suspended until
 
 Window and element text returned by the tools is marked as untrusted data.
 
-## Commands
+**Security:** Allow all apps trusts every agent that can run commands as your user, because such an agent can also edit the config file directly; other processes running as the same user are trusted too, and the bearer token is stored in plain text in agent configs.
+
+## Commands & separated CLI / Desktop bundles
+
+Releases publish two bundles per platform:
+- **Desktop App** (`aevra-desktop-<os>-<arch>`): single-bundle binary containing both the Desktop UI/tray and all CLI commands (`packaging/installers/install-desktop.{sh,ps1}`).
+- **CLI Core** (`aevra-desktop-cli-<os>-<arch>`): headless binary compiled with `--no-default-features` and zero GUI dependencies (`packaging/installers/install-cli.{sh,ps1}`).
 
 ```text
-aevra-desktop                  open the tray icon and the allowlist window
-aevra-desktop mcp              serve MCP over stdio
-aevra-desktop doctor [--json]  check the platform, config and HTTP port
+aevra-desktop [--port PORT]             open the tray icon and allowlist window (GUI build)
+aevra-desktop mcp                       serve MCP over stdio
+aevra-desktop serve [--port PORT]       serve loopback HTTP MCP headlessly
+aevra-desktop doctor [--json]           check the platform, config and HTTP port
+aevra-desktop tools [--json]            list desktop_* tools and schemas
+aevra-desktop call <tool> [--args JSON | --args-file FILE]
+aevra-desktop status|apps|windows [--json]
+aevra-desktop describe [--window ID] [--mode foreground|background] [--max-nodes N] [--interactive-only] [--compact|-c]
+aevra-desktop capture [--window ID] [--out FILE]
+aevra-desktop click [--ref REF | --x N --y N]
+aevra-desktop type <text> | key <keys> | scroll <deltaY>
+aevra-desktop policy show [--json] | allow-all off (turn it on in the app window) | allow <path> | disallow <path>
+aevra-desktop agents list [--json] | install-mcp|uninstall-mcp|install-skill|uninstall-skill <agent|all>
 aevra-desktop --version
 ```
 

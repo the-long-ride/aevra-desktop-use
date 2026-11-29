@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.1.0] - Unreleased
+
+### Added
+
+- Add AI agent integration management and a separate headless desktop CLI.
+- Package GUI and CLI builds separately, with platform-specific installers.
+- Add an explicit app-policy setting while retaining the existing safety checks.
+
+### Security
+
+- Enabling "Allow all apps for AI agents" is only possible from the Desktop app window. `aevra-desktop policy allow-all on` is refused with a pointer to the app switch; `policy allow-all off` and `policy show` still work. The installed agent skill does not suggest a CLI way to enable it.
+
+### Fixed
+
+- Installing or removing the MCP entry in an agent's JSON or JSONC config edits only that entry: comments, key order, non-ASCII text, indentation and line endings survive, and install then uninstall leaves the file unchanged. Writes follow symlinks, use a unique temp file and keep file permissions.
+- The installed skill names both `aevra-desktop` and `aevra-desktop-cli`.
+- The CLI decodes chunked HTTP replies as bytes (a multi-byte character split across chunks no longer crashes it) and sends its bearer token only after the local server identifies itself.
+- Windows junctions for skills are created without a shell, and the Windows installers keep `%VAR%` entries in the user `PATH`.
+
+### Changed
+
+- Reuse the pinned workspace `base64` crate for CLI image decoding (avoiding custom bit-shifting and compiler-version lints) and enforce `--no-default-features` Clippy and unit checks in CI.
+- Report `vendor/aevra` working-tree status context from `scripts/check-pins.mjs`.
+- The CLI talks to the local MCP server through the pinned workspace `reqwest` crate (blocking, no TLS) instead of a hand-written HTTP/1.1 client. Requests stay loopback-only, ignore system proxies and never follow redirects, so the bearer token cannot be forwarded elsewhere.
+
 ## [1.0.0] - 2026-10-19
 
 ### Added - Desktop management
