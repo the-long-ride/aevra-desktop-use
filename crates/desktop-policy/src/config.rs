@@ -14,6 +14,8 @@ pub const DEFAULT_PORT: u16 = 47851;
 pub struct Config {
     pub version: u32,
     #[serde(default)]
+    pub allow_all_apps: bool,
+    #[serde(default)]
     pub allowed_apps: Vec<AllowedApp>,
     #[serde(default)]
     pub http: HttpConfig,
@@ -23,6 +25,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: CONFIG_VERSION,
+            allow_all_apps: false,
             allowed_apps: Vec::new(),
             http: HttpConfig::default(),
         }
@@ -314,5 +317,25 @@ mod tests {
         config.allowed_apps = vec![app.clone(), app];
         let problems = validate(&config);
         assert_eq!(problems.len(), 5, "{problems:?}");
+    }
+
+    #[test]
+    fn allow_all_apps_defaults_false_on_legacy_json_and_round_trips() {
+        let legacy: Config = serde_json::from_value(json!({
+            "version": 1,
+            "allowedApps": [],
+            "http": { "enabled": false, "port": 47851, "token": "t" }
+        }))
+        .unwrap();
+        assert!(!legacy.allow_all_apps);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let config = Config {
+            allow_all_apps: true,
+            ..Config::default()
+        };
+        save(&path, &config).unwrap();
+        assert!(load(&path).unwrap().allow_all_apps);
     }
 }

@@ -645,3 +645,36 @@ async fn unavailable_backend_permissions_refuse_input_and_capture_without_native
     let c = calls(&h);
     assert!(!c.iter().any(|v| v == "act" || v == "capture"));
 }
+
+#[tokio::test]
+async fn allow_all_apps_allows_unlisted_windows_and_revokes_leases_when_disabled() {
+    let h = harness(
+        vec![
+            notepad_window("1"),
+            window("2", OTHER, 200, vec![node("button", "Go")]),
+        ],
+        vec![allow("app_notepad", "Notepad", NOTEPAD)],
+    );
+    let mut all_cfg = (*h.server.config()).clone();
+    all_cfg.allow_all_apps = true;
+    h.server.apply_config(all_cfg).await;
+
+    let status = text_json(&call(&h, "desktop_status", json!({})).await);
+    assert_eq!(status["allowAllApps"], true);
+    let apps = text_json(&call(&h, "desktop_apps", json!({})).await);
+    assert_eq!(apps["allowAllApps"], true);
+    assert_eq!(apps["apps"].as_array().unwrap().len(), 1);
+
+    connect(&h).await;
+    let visible = text_json(&call(&h, "desktop_windows", json!({})).await);
+    assert_eq!(visible["result"].as_array().unwrap().len(), 2);
+
+    let (snapshot2, _, _) = describe_bg(&h, "2").await;
+    assert!(h.server.session.leases.is_window_leased("2"));
+
+    let mut off_cfg = (*h.server.config()).clone();
+    off_cfg.allow_all_apps = false;
+    h.server.apply_config(off_cfg).await;
+    assert!(!h.server.session.leases.is_window_leased("2"));
+    assert_eq!(h.state.lock().unwrap().released_snapshots, vec![snapshot2]);
+}

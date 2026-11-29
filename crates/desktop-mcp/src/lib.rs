@@ -10,5 +10,6 @@ pub mod session;
 pub mod tools;
 
 pub use handlers::{Output, Platform, Server};
-pub use http::{serve_http, HttpError};
+pub use http::{serve_http, HttpError, UNAUTHORIZED_MESSAGE};
+pub use rmcp::model::CallToolResult;
 pub use rmcp_server::{serve_stdio, Connection};

@@ -33,9 +33,11 @@ impl Server {
     }
 
     pub(super) fn status(&self) -> Result<Output, DesktopError> {
+        let config = self.config();
         let mut value = serde_json::to_value(self.session.status())
             .map_err(|e| DesktopError::new("DESKTOP_HELPER", e.to_string()))?;
-        value["allowedApps"] = json!(self.config().allowed_apps.len());
+        value["allowedApps"] = json!(config.allowed_apps.len());
+        value["allowAllApps"] = json!(config.allow_all_apps);
         value["platform"] = json!(Platform::name());
         Ok(Output::Json(value))
     }
@@ -61,16 +63,30 @@ impl Server {
         Ok(Output::Json(json!({"connected": false})))
     }
 
-    /// The allowed apps, each with whether it is running. The installed-app
-    /// inventory is never listed: only apps the user allowed are visible.
+    /// The allowed apps, each with whether it is running. Unless `allow_all_apps`
+    /// is enabled, installed-app inventory stays hidden and only allowlisted apps appear.
     pub(super) async fn apps_tool(&self) -> Result<Output, DesktopError> {
         // A scan can take seconds on first use; keep it off the async workers.
         let apps = std::sync::Arc::clone(&self.apps);
         let catalog = tokio::task::spawn_blocking(move || apps.list())
             .await
             .unwrap_or_default();
-        let apps: Vec<Value> = self
-            .config()
+        let config = self.config();
+        if config.allow_all_apps {
+            let mut items: Vec<Value> = catalog
+                .iter()
+                .map(|entry| json!({"name": entry.name, "running": entry.running, "allowed": true}))
+                .collect();
+            for app in &config.allowed_apps {
+                if !catalog.iter().any(|c| c.identity == app.identity) {
+                    items.push(json!({"name": app.name, "running": false, "allowed": true}));
+                }
+            }
+            return Ok(Output::Json(untrusted(
+                json!({"apps": items, "allowAllApps": true}),
+            )));
+        }
+        let items: Vec<Value> = config
             .allowed_apps
             .iter()
             .map(|app| {
@@ -80,7 +96,7 @@ impl Server {
                 json!({"name": app.name, "running": running, "allowed": true})
             })
             .collect();
-        Ok(Output::Json(untrusted(json!({"apps": apps}))))
+        Ok(Output::Json(untrusted(json!({"apps": items}))))
     }
 
     pub(super) async fn windows(&self, _entry: &mut ActivityEntry) -> Result<Output, DesktopError> {
