@@ -99,6 +99,9 @@ impl GuiApp {
                     ui.label("Fix the config file to enable saving. Settings shows its location.");
                 } else if !self.status.is_empty() {
                     let color = if self.status.starts_with("Saved")
+                        || self.status.starts_with("Installed")
+                        || self.status.starts_with("Uninstalled")
+                        || self.status.starts_with("Refreshed")
                         || self.status.contains("copied")
                         || self.status.starts_with("Copied")
                     {
@@ -108,13 +111,12 @@ impl GuiApp {
                     };
                     ui.colored_label(color, &self.status);
                 } else {
-                    ui.label(
-                        egui::RichText::new(
-                            "Changes save automatically. Only allowed apps are accessible.",
-                        )
-                        .small()
-                        .color(p.muted),
-                    );
+                    let footer = if self.config.allow_all_apps {
+                        "Changes save automatically. All apps are currently accessible to AI agents."
+                    } else {
+                        "Changes save automatically. Only allowed apps are accessible."
+                    };
+                    ui.label(egui::RichText::new(footer).small().color(p.muted));
                 }
                         });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {

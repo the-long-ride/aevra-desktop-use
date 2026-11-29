@@ -75,6 +75,10 @@ fn origin_ok(origin: &str) -> bool {
         && port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Body message of the 401 answer. Clients use the unauthenticated 401 to recognise this
+/// server before they send the bearer token (see `desktop-app`'s CLI client).
+pub const UNAUTHORIZED_MESSAGE: &str = "missing or invalid bearer token";
+
 fn refuse(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"error": message}))).into_response()
 }
@@ -96,7 +100,7 @@ async fn guard(State(guard): State<Arc<Guard>>, request: Request, next: Next) ->
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| guard.token_ok(v));
         if !authorized {
-            return refuse(StatusCode::UNAUTHORIZED, "missing or invalid bearer token");
+            return refuse(StatusCode::UNAUTHORIZED, UNAUTHORIZED_MESSAGE);
         }
     }
     next.run(request).await

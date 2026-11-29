@@ -8,6 +8,35 @@ impl GuiApp {
             "Allowed apps",
             "Choose which apps MCP clients can see and control.",
         );
+        theme::group(ui).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let mut allow_all = self.config.allow_all_apps;
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(self.problem.is_none(), |ui| {
+                    if theme::toggle_switch(ui, &mut allow_all, "Allow all apps for AI agents")
+                        .changed()
+                    {
+                        let mut next = self.config.clone();
+                        next.allow_all_apps = allow_all;
+                        self.commit(next);
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.config.allow_all_apps {
+                        theme::badge(ui, "All apps allowed", p.warning);
+                    } else {
+                        theme::badge(ui, "Allowlist only", p.muted);
+                    }
+                });
+            });
+            let hint = if self.config.allow_all_apps {
+                "All desktop apps (except Aevra Desktop itself) are accessible to AI agents."
+            } else {
+                "Only explicitly checked apps below are accessible to AI agents."
+            };
+            ui.label(egui::RichText::new(hint).small().color(p.muted));
+        });
+        ui.add_space(12.0);
         let (entries, loading) = {
             let view = self.catalog.lock().unwrap();
             (view.entries.clone(), view.loading)
@@ -81,11 +110,13 @@ impl GuiApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            theme::badge(
-                                                ui,
-                                                if row.allowed { "Allowed" } else { "Blocked" },
-                                                if row.allowed { p.success } else { p.muted },
-                                            );
+                                            if row.allowed {
+                                                theme::badge(ui, "Allowed", p.success);
+                                            } else if self.config.allow_all_apps {
+                                                theme::badge(ui, "Allowed (all)", p.warning);
+                                            } else {
+                                                theme::badge(ui, "Blocked", p.muted);
+                                            }
                                             if row.running {
                                                 theme::badge(ui, "Running", p.muted);
                                             }

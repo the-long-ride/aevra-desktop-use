@@ -13,6 +13,19 @@ fn command(home: &std::path::Path) -> Command {
     command
 }
 
+fn set_allow_all(home: &std::path::Path, enabled: bool) {
+    let path = desktop_policy::paths::config_file(home);
+    let mut config = desktop_policy::config::load(&path).unwrap();
+    config.allow_all_apps = enabled;
+    desktop_policy::config::save(&path, &config).unwrap();
+}
+
+fn allow_all_flag(home: &std::path::Path) -> bool {
+    desktop_policy::config::load(&desktop_policy::paths::config_file(home))
+        .unwrap()
+        .allow_all_apps
+}
+
 #[test]
 fn version_prints_the_crate_version() {
     let home = tempfile::tempdir().unwrap();
@@ -187,4 +200,121 @@ fn mcp_mode_answers_the_protocol_on_stdout_and_nothing_else() {
             None => std::thread::sleep(Duration::from_millis(50)),
         }
     }
+}
+
+const CLI_BIN: &str = env!("CARGO_BIN_EXE_aevra-desktop-cli");
+
+#[test]
+fn cli_executes_tools_policy_status_and_agents_in_both_binaries() {
+    let home = tempfile::tempdir().unwrap();
+    let user_home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(user_home.path().join(".claude")).unwrap();
+    std::fs::create_dir_all(user_home.path().join(".codex")).unwrap();
+
+    // Standalone CLI binary lists all 17 tools.
+    let tools_out = Command::new(CLI_BIN)
+        .env("AEVRA_DESKTOP_HOME", home.path())
+        .args(["tools", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        tools_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tools_out.stderr)
+    );
+    let tools_json: serde_json::Value = serde_json::from_slice(&tools_out.stdout).unwrap();
+    assert_eq!(tools_json["tools"].as_array().unwrap().len(), 17);
+
+    // Allow-all can only be enabled from the Desktop app window: the CLI refuses `on`
+    // in every form and leaves the setting unchanged.
+    for form in ["on", "true", "1"] {
+        let refused = command(home.path())
+            .args(["policy", "allow-all", form])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{form}");
+        let refused_err = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            refused_err.contains("Allow all apps for AI agents"),
+            "{refused_err}"
+        );
+        assert!(!allow_all_flag(home.path()), "{form}");
+    }
+
+    // The Desktop app switch writes the same setting; status reflects it.
+    set_allow_all(home.path(), true);
+    let status = command(home.path())
+        .args(["call", "desktop_status"])
+        .output()
+        .unwrap();
+    assert!(
+        status.status.success(),
+        "{}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    let status_json: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(status_json["allowAllApps"], true);
+
+    let off = command(home.path())
+        .args(["policy", "allow-all", "off"])
+        .output()
+        .unwrap();
+    assert!(off.status.success());
+    let show = command(home.path())
+        .args(["policy", "show", "--json"])
+        .output()
+        .unwrap();
+    let show_json: serde_json::Value = serde_json::from_slice(&show.stdout).unwrap();
+    assert_eq!(show_json["allowAllApps"], false);
+
+    // Agents CLI installs MCP + skill with canonical ~/.agents/skill/aevra-desktop retention.
+    let run_agents = |args: &[&str]| {
+        Command::new(CLI_BIN)
+            .env("AEVRA_DESKTOP_HOME", home.path())
+            .env("HOME", user_home.path())
+            .env("USERPROFILE", user_home.path())
+            .env("PATH", "")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let install_mcp = run_agents(&["agents", "install-mcp", "all"]);
+    assert!(
+        install_mcp.status.success(),
+        "{}",
+        String::from_utf8_lossy(&install_mcp.stderr)
+    );
+    let install_skill = run_agents(&["agents", "install-skill", "all"]);
+    assert!(
+        install_skill.status.success(),
+        "{}",
+        String::from_utf8_lossy(&install_skill.stderr)
+    );
+    let canonical = user_home
+        .path()
+        .join(".agents/skill/aevra-desktop/SKILL.md");
+    assert!(canonical.is_file());
+
+    // Uninstall one agent: canonical must stay.
+    assert!(run_agents(&["agents", "uninstall-skill", "claude"])
+        .status
+        .success());
+    assert!(canonical.is_file());
+
+    // Uninstall remaining agent: canonical must be deleted.
+    assert!(run_agents(&["agents", "uninstall-skill", "all"])
+        .status
+        .success());
+    assert!(!canonical.exists());
+    assert!(run_agents(&["agents", "uninstall-mcp", "all"])
+        .status
+        .success());
+
+    // Headless binary rejects GUI-only --port with exit code 2.
+    let bad_port = Command::new(CLI_BIN)
+        .env("AEVRA_DESKTOP_HOME", home.path())
+        .args(["--port", "48900"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_port.status.code(), Some(2));
 }

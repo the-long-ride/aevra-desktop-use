@@ -16,7 +16,7 @@ use desktop_core::{
     TargetIdentityResult, WindowIdentity,
 };
 use desktop_policy::activity::{entry_for, ActivityEntry, ActivityLog, ALLOW, DENY, ERROR};
-use desktop_policy::gate::{evaluate, Target, Verdict};
+use desktop_policy::gate::{evaluate, Target, Verdict, ALL_APPS_ALLOW_ID};
 use desktop_policy::sensitive::secret_shaped;
 use desktop_policy::Config;
 use rmcp::model::{CallToolResult, ContentBlock};
@@ -232,11 +232,23 @@ impl Server {
         );
         match verdict {
             Verdict::Allow { app_id } => {
-                entry.app = config
-                    .allowed_apps
-                    .iter()
-                    .find(|a| a.id == app_id)
-                    .map(|a| a.name.clone());
+                entry.app = if app_id == ALL_APPS_ALLOW_ID {
+                    target
+                        .window
+                        .executable_path
+                        .as_deref()
+                        .and_then(|p| p.rsplit(['\\', '/']).next())
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .or_else(|| target.window.process_name.clone())
+                        .or_else(|| target.window.title.clone())
+                } else {
+                    config
+                        .allowed_apps
+                        .iter()
+                        .find(|a| a.id == app_id)
+                        .map(|a| a.name.clone())
+                };
                 Ok(app_id)
             }
             Verdict::Deny { code, reason } => Err(denial(code, &reason)),
@@ -275,13 +287,16 @@ impl Server {
     /// Releases leases of apps `new` no longer allows, then swaps the config.
     /// Their helper snapshots are freed too (Review Focus 3).
     pub async fn apply_config(&self, new: Config) {
-        let removed: Vec<String> = self
-            .config()
+        let prev = self.config();
+        let mut removed: Vec<String> = prev
             .allowed_apps
             .iter()
             .filter(|old| !new.allowed_apps.iter().any(|a| a.id == old.id))
             .map(|a| a.id.clone())
             .collect();
+        if prev.allow_all_apps && !new.allow_all_apps {
+            removed.push(ALL_APPS_ALLOW_ID.to_string());
+        }
         self.set_config(new);
         let mut snapshots = Vec::new();
         for app_id in removed {

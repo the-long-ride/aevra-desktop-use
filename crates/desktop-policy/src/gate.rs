@@ -88,6 +88,8 @@ impl Verdict {
     }
 }
 
+pub const ALL_APPS_ALLOW_ID: &str = "allow_all";
+
 const NOT_ALLOWED: &str = "DESKTOP_APP_NOT_ALLOWED";
 const REFUSED: &str = "DESKTOP_INPUT_REFUSED";
 
@@ -152,6 +154,9 @@ pub fn evaluate_with(cfg: &Config, t: &Target, self_pid: u32, flavor: Flavor) ->
     {
         Some(app) => Verdict::Allow {
             app_id: app.id.clone(),
+        },
+        None if cfg.allow_all_apps => Verdict::Allow {
+            app_id: ALL_APPS_ALLOW_ID.to_string(),
         },
         None => Verdict::Deny {
             code: NOT_ALLOWED,

@@ -180,15 +180,18 @@ fn startup_override_survives_config_changes_without_changing_saved_settings() {
         desktop_policy::config::load(&path).unwrap().http.port,
         47902
     );
-    let snippet: serde_json::Value = serde_json::from_str(&crate::ui::settings::http_snippet(
-        manager.effective_port(saved.http.port),
-        &saved.http.token,
-    ))
-    .unwrap();
-    assert_eq!(
-        snippet["mcpServers"]["aevra-desktop"]["url"],
-        format!("http://127.0.0.1:{port}/mcp")
-    );
+    #[cfg(feature = "gui")]
+    {
+        let snippet: serde_json::Value = serde_json::from_str(&crate::ui::settings::http_snippet(
+            manager.effective_port(saved.http.port),
+            &saved.http.token,
+        ))
+        .unwrap();
+        assert_eq!(
+            snippet["mcpServers"]["aevra-desktop"]["url"],
+            format!("http://127.0.0.1:{port}/mcp")
+        );
+    }
 
     saved.http.enabled = false;
     apply(&server, &manager, runtime.handle(), saved);

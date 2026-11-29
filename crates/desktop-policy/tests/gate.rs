@@ -363,3 +363,41 @@ fn identity_matches_path_uses_the_gate_rules_for_every_identity_kind() {
         cfg!(windows)
     );
 }
+
+#[test]
+fn allow_all_apps_permits_arbitrary_apps_while_keeping_safety_guards() {
+    use desktop_policy::gate::ALL_APPS_ALLOW_ID;
+    let mut c = cfg(vec![]);
+    c.allow_all_apps = true;
+
+    assert_eq!(
+        verdict(&c, &window(Some(r"C:\Apps\Any\any.exe")), Flavor::Windows),
+        Verdict::Allow {
+            app_id: ALL_APPS_ALLOW_ID.into()
+        }
+    );
+    // Self process, unverified WebView2, and empty executable path stay refused.
+    assert!(!evaluate_with(
+        &c,
+        &Target {
+            window: &window(Some(NOTEPAD)),
+            instance: Some(&instance(SELF_PID)),
+            host: None,
+        },
+        SELF_PID,
+        Flavor::Windows,
+    )
+    .is_allow());
+    assert!(!evaluate_with(
+        &c,
+        &Target {
+            window: &window(Some(WEBVIEW)),
+            instance: Some(&instance(10)),
+            host: None,
+        },
+        SELF_PID,
+        Flavor::Windows,
+    )
+    .is_allow());
+    assert!(!verdict(&c, &window(Some("   ")), Flavor::Windows).is_allow());
+}

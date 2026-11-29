@@ -7,6 +7,7 @@ mod activity_controls;
 mod activity_history;
 mod activity_query;
 mod activity_screen;
+mod agents_screen;
 pub mod apps;
 mod apps_screen;
 pub mod settings;
@@ -81,6 +82,9 @@ pub struct GuiApp {
     logo: egui::TextureHandle,
     port_text: String,
     reveal_token: bool,
+    agent_statuses: Vec<crate::agents::AgentStatus>,
+    show_all_agents: bool,
+    agent_use_http: bool,
     status: String,
     last_refresh: Instant,
     hidden: bool,
@@ -117,6 +121,9 @@ impl GuiApp {
             activity_cache: activity_cache::Cache::default(),
             logo: super::branding::texture(&cc.egui_ctx),
             reveal_token: false,
+            agent_statuses: crate::agents::list_agents(&crate::agents::AgentEnv::native()),
+            show_all_agents: false,
+            agent_use_http: false,
             status: String::new(),
             last_refresh: Instant::now() - REFRESH_EVERY,
             hidden: false,

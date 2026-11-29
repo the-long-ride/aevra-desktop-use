@@ -20,6 +20,8 @@ impl GuiApp {
             ui.label(egui::RichText::new("Run aevra-desktop doctor for current backend readiness and recovery steps.").small().weak());
         });
         ui.add_space(16.0);
+        self.draw_agents_section(ui);
+        ui.add_space(16.0);
         theme::group(ui).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
         theme::group_title(ui, "HTTP connection");
