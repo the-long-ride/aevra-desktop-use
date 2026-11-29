@@ -145,3 +145,36 @@ pub fn group_title(ui: &mut egui::Ui, title: &str) {
     ui.label(egui::RichText::new(title).size(16.0).strong());
     ui.add_space(4.0);
 }
+
+/// Flat pill toggle switch matching the native token palette.
+pub fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    let p = colors(ui);
+    ui.horizontal(|ui| {
+        let desired = egui::vec2(40.0, 22.0);
+        let (rect, mut response) = ui.allocate_exact_size(desired, egui::Sense::click());
+        if response.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        if ui.is_rect_visible(rect) {
+            let radius = 0.5 * rect.height();
+            let track_fill = if *on { p.accent } else { p.line };
+            ui.painter().rect_filled(rect, radius, track_fill);
+            let cx = if *on {
+                rect.right() - radius
+            } else {
+                rect.left() + radius
+            };
+            ui.painter()
+                .circle_filled(egui::pos2(cx, rect.center().y), radius - 3.0, p.canvas);
+        }
+        let text_resp = ui
+            .add(egui::Label::new(egui::RichText::new(label).strong()).sense(egui::Sense::click()));
+        if text_resp.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        response
+    })
+    .inner
+}
