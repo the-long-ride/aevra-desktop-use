@@ -6,6 +6,10 @@ license.workspace = true
 publish.workspace = true
 description = "aevra-desktop: installed-app discovery, allowlist hot reload, tray, window and cli."
 
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:tray-icon", "dep:rfd", "dep:image"]
+
 [dependencies]
 desktop-core = { path = "../desktop-core" }
 desktop-policy = { path = "../desktop-policy" }
@@ -13,14 +17,17 @@ desktop-mcp = { path = "../desktop-mcp" }
 notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+base64.workspace = true
+# Loopback http only: no TLS, no system proxy, no cookies or compression.
+reqwest = { workspace = true, features = ["blocking"] }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "net", "sync"] }
 tokio-util.workspace = true
-eframe = { version = "=0.36.2", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+eframe = { version = "=0.36.2", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"], optional = true }
 # The ksni backend talks to the StatusNotifierItem D-Bus service directly, so
 # Linux needs neither GTK nor libappindicator.
-tray-icon = { version = "=0.26.1", default-features = false, features = ["ksni"] }
-rfd = "=0.17.2"
-image = { version = "=0.25.10", default-features = false, features = ["png"] }
+tray-icon = { version = "=0.26.1", default-features = false, features = ["ksni"], optional = true }
+rfd = { version = "=0.17.2", optional = true }
+image = { version = "=0.25.10", default-features = false, features = ["png"], optional = true }
 # Same pin as the helper uses on macOS and Linux; added here for Windows too.
 sysinfo = { version = "=0.37.2", default-features = false, features = ["system"] }
 
@@ -32,11 +39,25 @@ windows = { version = "0.58.0", features = [
   "Foundation_Collections",
   "Win32_System_WinRT",
   "Win32_System_Console",
+  # Directory junction for skill links (FSCTL_SET_REPARSE_POINT), no shell.
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
 ] }
 
 [[bin]]
 name = "aevra-desktop"
 path = "src/main.rs"
+
+[[bin]]
+name = "aevra-desktop-cli"
+path = "src/bin/aevra_desktop_cli.rs"
+
+[[test]]
+name = "activity_layout"
+required-features = ["gui"]
 
 [dev-dependencies]
 tempfile.workspace = true
