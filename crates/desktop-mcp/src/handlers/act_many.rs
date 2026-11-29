@@ -336,7 +336,7 @@ impl Server {
         entry: &mut ActivityEntry,
     ) -> Result<StepOutcome, StepFailure> {
         let node = resolve(snapshot, &step.target).map_err(|error| StepFailure {
-            error,
+            error: Box::new(error),
             spent: false,
         })?;
         if step.op == Op::SetToggleState {
@@ -345,10 +345,10 @@ impl Server {
                 Some(_) => {}
                 None => {
                     return Err(StepFailure {
-                        error: DesktopError::new(
+                        error: Box::new(DesktopError::new(
                             "DESKTOP_PATTERN_UNSUPPORTED",
                             "node does not expose a toggle state",
-                        ),
+                        )),
                         spent: false,
                     })
                 }
@@ -375,10 +375,10 @@ impl Server {
                     if let Some(now) = done.toggle_state.as_deref() {
                         if now != step.state {
                             return Err(StepFailure {
-                                error: DesktopError::new(
+                                error: Box::new(DesktopError::new(
                                     "DESKTOP_HELPER",
                                     format!("toggle ended in state {now}, not {}", step.state),
-                                ),
+                                )),
                                 spent: true,
                             });
                         }
@@ -401,17 +401,20 @@ impl Server {
                         | "DESKTOP_TARGET_CHANGED"
                         | "DESKTOP_WINDOW_BUSY"
                 );
-                Err(StepFailure { error, spent })
+                Err(StepFailure {
+                    error: Box::new(error),
+                    spent,
+                })
             }
             Err(_elapsed) => {
                 // The dispatched call keeps running on the backend thread, so
                 // the snapshot cannot be trusted and the outcome is unknown.
                 self.session.leases.invalidate_snapshot(&snapshot.lease_id);
                 Err(StepFailure {
-                    error: DesktopError::new(
+                    error: Box::new(DesktopError::new(
                         "DESKTOP_OUTCOME_UNKNOWN",
                         "Desktop action outcome is unknown: the step timed out after dispatch",
-                    ),
+                    )),
                     spent: true,
                 })
             }
@@ -428,7 +431,8 @@ enum StepOutcome {
 }
 
 struct StepFailure {
-    error: DesktopError,
+    // Keep the error payload off the stack in the result of each step.
+    error: Box<DesktopError>,
     /// The snapshot was consumed and the next step must describe again.
     spent: bool,
 }
