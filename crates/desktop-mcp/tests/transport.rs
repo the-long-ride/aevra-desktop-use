@@ -50,7 +50,7 @@ async fn start_http(server: Arc<desktop_mcp::Server>) -> (SocketAddr, Cancellati
 async fn stdio_style_transport_lists_all_seventeen_tools() {
     let (server, _h) = shared_server();
     let (client_io, server_io) = tokio::io::duplex(1 << 16);
-    let connection = desktop_mcp::Connection::new(server);
+    let connection = desktop_mcp::Connection::new(Arc::clone(&server));
     let server_task = tokio::spawn(async move {
         let running = connection.serve(server_io).await.expect("server handshake");
         let _ = running.waiting().await;
@@ -71,14 +71,176 @@ async fn stdio_style_transport_lists_all_seventeen_tools() {
     assert_eq!(tools.len(), 17);
     assert!(tools.iter().any(|t| t.name == "desktop_act_many"));
     assert!(!tools.iter().any(|t| t.name == "desktop_request_access"));
+    assert!(!tools.iter().any(|t| t.name == "code_mode"));
 
     let status = client
         .call_tool(CallToolRequestParams::new("desktop_status"))
         .await
         .unwrap();
     assert_ne!(status.is_error, Some(true));
+
+    let request = |source: &str| {
+        CallToolRequestParams::new("code_mode").with_arguments(
+            serde_json::json!({ "code": source })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        )
+    };
+    let source = "const s = await tools.desktop_status({}); return s;";
+    let disabled = client.call_tool(request(source)).await.unwrap();
+    assert!(is_error(&disabled));
+
+    let mut config = (*server.config()).clone();
+    config.code_mode_enabled = true;
+    server.set_config(config.clone());
+    let enabled_tools = client.list_all_tools().await.unwrap();
+    assert_eq!(enabled_tools.len(), tools.len() + 1);
+    assert!(enabled_tools
+        .iter()
+        .zip(&tools)
+        .all(|(a, b)| a.name == b.name));
+    assert_eq!(enabled_tools[tools.len()].name, "code_mode");
+    let result = client.call_tool(request(source)).await.unwrap();
+    assert!(!is_error(&result));
+    assert_eq!(
+        text_json(&result),
+        serde_json::json!({ "connected": false })
+    );
+    let connected = client
+        .call_tool(CallToolRequestParams::new("desktop_connect"))
+        .await
+        .unwrap();
+    assert!(!is_error(&connected));
+    let counted = client
+        .call_tool(request(
+            "const w = await tools.desktop_window_count({}); return w;",
+        ))
+        .await
+        .unwrap();
+    assert!(!is_error(&counted));
+    assert_eq!(text_json(&counted), serde_json::json!({ "count": 1 }));
+
+    let refused = client
+        .call_tool(request(
+            "const s = await tools.desktop_capture({}); return s;",
+        ))
+        .await
+        .unwrap();
+    assert!(is_error(&refused));
+
+    config.code_mode_enabled = false;
+    server.set_config(config);
+    let restored_tools = client.list_all_tools().await.unwrap();
+    assert_eq!(restored_tools.len(), tools.len());
+    assert!(restored_tools
+        .iter()
+        .zip(&tools)
+        .all(|(a, b)| a.name == b.name));
+    let disabled_again = client.call_tool(request(source)).await.unwrap();
+    assert!(is_error(&disabled_again));
+
     client.cancel().await.ok();
     let _ = server_task.await;
+}
+
+#[tokio::test]
+async fn code_mode_counts_only_verified_allowed_windows_for_the_connected_client() {
+    let mut denied_identity = window("unverified", NOTEPAD, 44, vec![]);
+    denied_identity.instance.window_id = "different".into();
+    let h = harness(
+        vec![
+            window("allowed", NOTEPAD, 42, vec![]),
+            window("not-listed", OTHER, 43, vec![]),
+            window("self", NOTEPAD, SELF_PID, vec![]),
+            denied_identity,
+        ],
+        vec![allow("app_allowed", "Allowed", NOTEPAD)],
+    );
+    let mut config = (*h.server.config()).clone();
+    config.code_mode_enabled = true;
+    config.allow_all_apps = true;
+    h.server.set_config(config);
+    let args = serde_json::json!({
+        "code": "const a = await tools.desktop_window_count({}); const b = await tools.desktop_window_count({}); return [a, b];"
+    });
+
+    let denied = h.server.call("one", "code_mode", args.clone()).await;
+    assert!(is_error(&denied));
+    assert!(calls(&h).is_empty());
+    let connected = h
+        .server
+        .call("one", "desktop_connect", serde_json::json!({}))
+        .await;
+    assert!(!is_error(&connected));
+    let denied = h.server.call("two", "code_mode", args.clone()).await;
+    assert!(is_error(&denied));
+    assert_eq!(calls(&h), ["connect"]);
+
+    let result = h.server.call("one", "code_mode", args.clone()).await;
+    assert!(!is_error(&result));
+    assert_eq!(
+        text_json(&result),
+        serde_json::json!([{ "count": 1 }, { "count": 1 }])
+    );
+    let trace = calls(&h);
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|call| call.as_str() == "windows")
+            .count(),
+        1
+    );
+    assert!(trace
+        .iter()
+        .all(|call| ["connect", "windows", "targetIdentity"].contains(&call.as_str())));
+
+    let mut config = (*h.server.config()).clone();
+    config.allowed_apps.clear();
+    h.server.set_config(config);
+    let result = h.server.call("one", "code_mode", args.clone()).await;
+    assert!(!is_error(&result));
+    assert_eq!(
+        text_json(&result),
+        serde_json::json!([{ "count": 0 }, { "count": 0 }])
+    );
+    assert_eq!(calls(&h), trace);
+
+    h.server
+        .call("one", "desktop_disconnect", serde_json::json!({}))
+        .await;
+    let denied = h.server.call("one", "code_mode", args).await;
+    assert!(is_error(&denied));
+    assert_eq!(calls(&h), trace);
+}
+
+#[tokio::test]
+async fn code_mode_window_count_refuses_unattributed_backends() {
+    let h = harness(
+        vec![window("allowed", NOTEPAD, 42, vec![])],
+        vec![allow("app_allowed", "Allowed", NOTEPAD)],
+    );
+    h.state.lock().unwrap().capabilities = Some(desktop_core::Capabilities {
+        capture: false,
+        tree: false,
+        attribution: false,
+        input: false,
+        background_actions: None,
+    });
+    let mut config = (*h.server.config()).clone();
+    config.code_mode_enabled = true;
+    h.server.set_config(config);
+    connect(&h).await;
+    let result = call(
+        &h,
+        "code_mode",
+        serde_json::json!({
+            "code": "const w = await tools.desktop_window_count({}); return w;"
+        }),
+    )
+    .await;
+    assert_eq!(error_code(&result), "DESKTOP_CODE_MODE_UNAVAILABLE");
+    assert_eq!(calls(&h), ["connect"]);
 }
 
 #[tokio::test]
@@ -253,9 +415,9 @@ async fn http_healthz_needs_no_token_but_still_checks_the_host() {
 }
 
 #[tokio::test]
-async fn http_with_a_valid_token_lists_all_seventeen_tools() {
+async fn http_code_mode_is_opt_in_and_requires_the_existing_token() {
     let (server, _h) = shared_server();
-    let (addr, shutdown) = start_http(server).await;
+    let (addr, shutdown) = start_http(Arc::clone(&server)).await;
     let transport = StreamableHttpClientTransport::from_config(
         StreamableHttpClientTransportConfig::with_uri(url(addr, "/mcp")).auth_header(TOKEN),
     );
@@ -265,6 +427,19 @@ async fn http_with_a_valid_token_lists_all_seventeen_tools() {
         .expect("handshake over http");
     let tools = client.list_all_tools().await.unwrap();
     assert_eq!(tools.len(), 17);
+    assert!(!tools.iter().any(|tool| tool.name == "code_mode"));
+    let mut config = (*server.config()).clone();
+    config.code_mode_enabled = true;
+    server.set_config(config);
+    let tools = client.list_all_tools().await.unwrap();
+    assert_eq!(tools.len(), 18);
+    assert!(tools.iter().any(|tool| tool.name == "code_mode"));
+    let denied = reqwest::Client::new()
+        .post(url(addr, "/mcp"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 401);
     client.cancel().await.ok();
     shutdown.cancel();
 }

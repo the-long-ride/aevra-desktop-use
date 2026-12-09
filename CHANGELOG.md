@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add optional local Code Mode in Settings for batching read-only server metadata and verified counts of individually allowlisted windows. Off by default; existing direct tools and app permissions are unchanged.
+
 ## [1.1.0] - Unreleased
 
 ### Added

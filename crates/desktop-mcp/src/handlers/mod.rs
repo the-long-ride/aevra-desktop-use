@@ -8,6 +8,7 @@ mod read;
 mod read_guard;
 
 use crate::apps::AppCatalog;
+use crate::code_mode;
 use crate::leases::Leases;
 use crate::session::Session;
 use crate::tools;
@@ -131,9 +132,18 @@ impl Server {
     /// Runs one tool call and records exactly one activity entry.
     pub async fn call(&self, owner: &str, name: &str, args: Value) -> CallToolResult {
         let args = if args.is_null() { json!({}) } else { args };
-        let known = tools::schema_for(name);
+        let known = if name == code_mode::TOOL_NAME {
+            self.config().code_mode_enabled.then(code_mode::schema)
+        } else {
+            tools::schema_for(name)
+        };
         let logged_name: String = name.chars().take(64).collect();
-        let mut entry = entry_for(&logged_name, &args);
+        let logged_args = if name == code_mode::TOOL_NAME {
+            &Value::Null
+        } else {
+            &args
+        };
+        let mut entry = entry_for(&logged_name, logged_args);
         let result = match known {
             None => Err(DesktopError::new(
                 "INVALID_REQUEST",
@@ -172,8 +182,11 @@ impl Server {
         entry: &mut ActivityEntry,
     ) -> Result<Output, DesktopError> {
         match name {
+            code_mode::TOOL_NAME => code_mode::execute(self, owner, args)
+                .await
+                .map(Output::Json),
             "desktop_status" => self.status(),
-            "desktop_connect" => self.connect().await,
+            "desktop_connect" => self.connect(owner).await,
             "desktop_disconnect" => self.disconnect().await,
             "desktop_apps" => self.apps_tool().await,
             "desktop_windows" => self.windows(entry).await,

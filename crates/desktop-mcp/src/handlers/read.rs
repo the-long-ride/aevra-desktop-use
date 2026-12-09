@@ -42,13 +42,16 @@ impl Server {
         Ok(Output::Json(value))
     }
 
-    pub(super) async fn connect(&self) -> Result<Output, DesktopError> {
+    pub(super) async fn connect(&self, owner: &str) -> Result<Output, DesktopError> {
         // A reconnect drops every lease, so hand their helper snapshots back first.
         if let Ok((backend, _)) = self.session.require() {
             let ids = self.session.leases.drain_all();
             self.free_snapshots(&backend, ids).await;
         }
-        let capabilities = self.session.connect(&self.backend).await?;
+        let capabilities = self
+            .session
+            .connect_for_owner(&self.backend, Some(owner))
+            .await?;
         Ok(Output::Json(
             json!({"connected": true, "capabilities": capabilities}),
         ))
