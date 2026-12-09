@@ -210,6 +210,20 @@ backups and repositories, and use **Regenerate** if one leaks. On Unix a new con
 mode `0600` and an existing file keeps its permissions. The default stdio transport writes no
 token anywhere.
 
+## Local Code Mode (optional)
+
+Open **Settings → Code Mode** and turn on **Enable local Code Mode**. In a headless configuration, set `"codeModeEnabled": true` in the server's existing configuration file. The setting is off by default. Reconnect clients that cache the MCP tool list after changing it.
+
+On either stdio or authenticated loopback HTTP, enabling the setting adds a `code_mode` tool. It accepts a `code` string such as:
+
+```js
+const status = await tools.desktop_status({});
+const windows = await tools.desktop_window_count({});
+return [status, windows];
+```
+
+This is a local, limited syntax, not a JavaScript runtime or a Cloudflare service. It accepts at most 2,048 bytes and eight read-only observations, each with an empty JSON object, followed by a return of a bound variable or array of bound variables. Status exposes only the server connection flag; capabilities report platform support, not live OS permissions. Window count returns only `{ "count": number }`. Add individual apps to **Allowed apps**, then call the direct `desktop_connect` tool from that same client before running the example. Use it to see whether one of those apps has an open window before attempting any separate, approved direct action. The count includes only windows whose identity the backend can verify against explicitly listed apps, even when **Allow all apps** is on. No titles, identifiers or window content are returned; no connect or permission prompt is initiated by a batch. Disconnects, reconnects and access changes invalidate in-flight counts. Unavailable attribution, scan limits (256 reported windows, 32 allowed candidates, four seconds) or failed backend checks return an error rather than a guessed count. Code Mode cannot take screenshots, send input, access files or the network, or run host code. The existing direct tools and app permissions are unchanged in both modes.
+
 ## Tools and platform support
 
 Seventeen tools, with the names and input schemas of aevra's desktop tools, minus

@@ -2,6 +2,7 @@
 //! [`Server`]. The connection's uuid is the lease owner, so one client can
 //! never use or release another client's leases.
 
+use crate::code_mode;
 use crate::handlers::Server;
 use crate::tools;
 use rmcp::model::{
@@ -63,7 +64,11 @@ impl ServerHandler for Connection {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(tools::tool_list()))
+        let mut tools = tools::tool_list();
+        if self.server.config().code_mode_enabled {
+            tools.push(code_mode::tool());
+        }
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn call_tool(

@@ -2,6 +2,7 @@
 //! allowlist gate.
 
 pub mod apps;
+mod code_mode;
 pub mod handlers;
 pub mod http;
 pub mod leases;

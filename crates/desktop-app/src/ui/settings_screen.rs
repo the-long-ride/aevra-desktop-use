@@ -24,6 +24,24 @@ impl GuiApp {
         ui.add_space(16.0);
         theme::group(ui).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
+            theme::group_title(ui, "Code Mode");
+            let mut enabled = self.config.code_mode_enabled;
+            if ui
+                .add_enabled(
+                    self.problem.is_none(),
+                    egui::Checkbox::new(&mut enabled, "Enable local Code Mode"),
+                )
+                .changed()
+            {
+                let mut next = self.config.clone();
+                next.code_mode_enabled = enabled;
+                self.commit(next);
+            }
+            ui.label("Off by default. Code Mode can read server status, platform capabilities and counts of verified windows from individually allowed apps. Reconnect MCP clients that cache the tool list.");
+        });
+        ui.add_space(16.0);
+        theme::group(ui).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
         theme::group_title(ui, "HTTP connection");
         ui.label("Lets MCP clients connect over http://127.0.0.1 with a bearer token. Off by default; stdio needs no server.");
         let mut enabled = self.config.http.enabled;

@@ -16,6 +16,8 @@ pub struct Config {
     #[serde(default)]
     pub allow_all_apps: bool,
     #[serde(default)]
+    pub code_mode_enabled: bool,
+    #[serde(default)]
     pub allowed_apps: Vec<AllowedApp>,
     #[serde(default)]
     pub http: HttpConfig,
@@ -26,6 +28,7 @@ impl Default for Config {
         Self {
             version: CONFIG_VERSION,
             allow_all_apps: false,
+            code_mode_enabled: false,
             allowed_apps: Vec::new(),
             http: HttpConfig::default(),
         }
@@ -317,6 +320,22 @@ mod tests {
         config.allowed_apps = vec![app.clone(), app];
         let problems = validate(&config);
         assert_eq!(problems.len(), 5, "{problems:?}");
+    }
+
+    #[test]
+    fn code_mode_defaults_off_and_round_trips() {
+        let mut config: Config = serde_json::from_value(json!({ "version": 1 })).unwrap();
+        assert!(!config.code_mode_enabled);
+        assert!(!Config::default().code_mode_enabled);
+        config.code_mode_enabled = true;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        save(&path, &config).unwrap();
+        assert!(load(&path).unwrap().code_mode_enabled);
+        assert_eq!(
+            serde_json::to_value(config).unwrap()["codeModeEnabled"],
+            true
+        );
     }
 
     #[test]
