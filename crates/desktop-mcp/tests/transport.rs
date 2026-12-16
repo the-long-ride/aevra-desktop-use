@@ -95,12 +95,13 @@ async fn stdio_style_transport_lists_all_seventeen_tools() {
     config.code_mode_enabled = true;
     server.set_config(config.clone());
     let enabled_tools = client.list_all_tools().await.unwrap();
-    assert_eq!(enabled_tools.len(), tools.len() + 1);
+    assert_eq!(enabled_tools.len(), tools.len() + 2);
     assert!(enabled_tools
         .iter()
         .zip(&tools)
         .all(|(a, b)| a.name == b.name));
-    assert_eq!(enabled_tools[tools.len()].name, "code_mode");
+    assert_eq!(enabled_tools[tools.len()].name, "code_mode_search");
+    assert_eq!(enabled_tools[tools.len() + 1].name, "code_mode");
     let result = client.call_tool(request(source)).await.unwrap();
     assert!(!is_error(&result));
     assert_eq!(
@@ -432,8 +433,15 @@ async fn http_code_mode_is_opt_in_and_requires_the_existing_token() {
     config.code_mode_enabled = true;
     server.set_config(config);
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 18);
+    assert_eq!(tools.len(), 19);
+    assert!(tools.iter().any(|tool| tool.name == "code_mode_search"));
     assert!(tools.iter().any(|tool| tool.name == "code_mode"));
+    let summary = client.call_tool(
+        CallToolRequestParams::new("code_mode").with_arguments(
+            serde_json::json!({"code":"return (await tools.desktop_status({})).connected ? 1 : 0;"}).as_object().cloned().unwrap()
+        )
+    ).await.unwrap();
+    assert_eq!(text_json(&summary), serde_json::json!(0));
     let denied = reqwest::Client::new()
         .post(url(addr, "/mcp"))
         .send()

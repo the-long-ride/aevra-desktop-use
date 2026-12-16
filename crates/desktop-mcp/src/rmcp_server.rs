@@ -66,7 +66,8 @@ impl ServerHandler for Connection {
     ) -> Result<ListToolsResult, ErrorData> {
         let mut tools = tools::tool_list();
         if self.server.config().code_mode_enabled {
-            tools.push(code_mode::tool());
+            tools.push(code_mode::tool(code_mode::SEARCH_NAME));
+            tools.push(code_mode::tool(code_mode::TOOL_NAME));
         }
         Ok(ListToolsResult::with_all_items(tools))
     }

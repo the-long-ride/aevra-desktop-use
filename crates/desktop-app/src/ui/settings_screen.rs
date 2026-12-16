@@ -37,7 +37,7 @@ impl GuiApp {
                 next.code_mode_enabled = enabled;
                 self.commit(next);
             }
-            ui.label("Off by default. Code Mode can read server status, platform capabilities and counts of verified windows from individually allowed apps. Reconnect MCP clients that cache the tool list.");
+            ui.label("Off by default. Isolated JavaScript can combine this client’s connection status, platform capabilities, and counts of individually allowed windows. It cannot capture screens or send input. Reconnect clients that cache tool lists.");
         });
         ui.add_space(16.0);
         theme::group(ui).show(ui, |ui| {

@@ -78,6 +78,8 @@ pub struct Server {
     pub(crate) apps: Arc<dyn AppCatalog>,
     pub(crate) self_pid: u32,
     pub(crate) platform: Platform,
+    pub(crate) code_mode_slots: tokio::sync::Semaphore,
+    pub(crate) code_mode_exe: Option<std::path::PathBuf>,
 }
 
 impl Server {
@@ -95,6 +97,8 @@ impl Server {
             apps,
             self_pid: std::process::id(),
             platform: Platform::native(),
+            code_mode_slots: tokio::sync::Semaphore::new(1),
+            code_mode_exe: std::env::current_exe().ok(),
         }
     }
 
@@ -106,6 +110,13 @@ impl Server {
 
     pub fn with_platform(mut self, platform: Platform) -> Self {
         self.platform = platform;
+        self
+    }
+
+    /// Compile-time test harness executable; never derived from a client, config or PATH.
+    #[doc(hidden)]
+    pub fn with_test_runner(mut self, binary: &'static str) -> Self {
+        self.code_mode_exe = Some(binary.into());
         self
     }
 
@@ -132,17 +143,16 @@ impl Server {
     /// Runs one tool call and records exactly one activity entry.
     pub async fn call(&self, owner: &str, name: &str, args: Value) -> CallToolResult {
         let args = if args.is_null() { json!({}) } else { args };
-        let known = if name == code_mode::TOOL_NAME {
-            self.config().code_mode_enabled.then(code_mode::schema)
+        let is_code_mode = matches!(name, code_mode::TOOL_NAME | code_mode::SEARCH_NAME);
+        let known = if is_code_mode {
+            self.config()
+                .code_mode_enabled
+                .then(|| code_mode::schema(name))
         } else {
             tools::schema_for(name)
         };
         let logged_name: String = name.chars().take(64).collect();
-        let logged_args = if name == code_mode::TOOL_NAME {
-            &Value::Null
-        } else {
-            &args
-        };
+        let logged_args = if is_code_mode { &Value::Null } else { &args };
         let mut entry = entry_for(&logged_name, logged_args);
         let result = match known {
             None => Err(DesktopError::new(
@@ -182,6 +192,7 @@ impl Server {
         entry: &mut ActivityEntry,
     ) -> Result<Output, DesktopError> {
         match name {
+            code_mode::SEARCH_NAME => code_mode::search(self, args).map(Output::Json),
             code_mode::TOOL_NAME => code_mode::execute(self, owner, args)
                 .await
                 .map(Output::Json),

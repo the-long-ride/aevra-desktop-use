@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Add optional local Code Mode in Settings for batching read-only server metadata and verified counts of individually allowlisted windows. Off by default; existing direct tools and app permissions are unchanged.
+- Add opt-in, local JavaScript Code Mode with method discovery, isolated execution, and per-call authorization for desktop metadata and individually allowed window counts. Direct tools and app permissions are unchanged.
 
 ## [1.1.0] - Unreleased
 

@@ -2,6 +2,8 @@
 //! allowlist gate.
 
 pub mod apps;
+mod embedded_runner;
+pub use embedded_runner::code_mode_child;
 mod code_mode;
 pub mod handlers;
 pub mod http;

@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node --test scripts/helper-overlay.test.mjs scripts/library-boundary.test.mjs scripts/release-workflows.test.mjs
+      - run: node --test scripts/code-mode-build.test.mjs scripts/helper-overlay.test.mjs scripts/library-boundary.test.mjs scripts/release-workflows.test.mjs
       - run: node scripts/prepare-helper.mjs
       - run: node --test vendor/aevra/helper/tests/macos-build.test.mjs
       - run: node scripts/check-pins.mjs
@@ -141,6 +141,11 @@ jobs:
       # AX/AT-SPI semantics, ScreenCaptureKit/X11 capture and native input share
       # the exact canonical helper overlay prepared above.
 
+      - name: Compile the pinned local Code Mode guest
+        run: |
+          rustup target add wasm32-wasip1
+          node scripts/prepare-code-mode.mjs
+
       - name: Format
         run: cargo fmt --check
 
@@ -154,7 +159,7 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Test (headless CLI)
-        run: cargo test -p desktop-app --no-default-features --lib --locked
+        run: cargo test -p desktop-app --no-default-features --lib --locked --test code_mode_stdio
 
       - name: Native X11 capture and input
         if: runner.os == 'Linux'

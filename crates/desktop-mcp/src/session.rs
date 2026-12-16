@@ -50,6 +50,15 @@ struct State {
     sensitive_in_view: Option<&'static str>,
 }
 
+/// Immutable per-client authorization snapshot. A new connection or a
+/// changed capability set must invalidate any in-flight Code Mode pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CodeModeSnapshot {
+    pub epoch: u64,
+    pub connected: bool,
+    pub can_count: bool,
+}
+
 pub struct Session {
     state: Mutex<State>,
     pub leases: Leases,
@@ -154,6 +163,20 @@ impl Session {
                 "DESKTOP_NOT_CONNECTED",
                 "No desktop session is connected. Call desktop_connect first.",
             )),
+        }
+    }
+
+    /// Only the actor who established this connection may observe its readiness.
+    pub(crate) fn code_mode_snapshot(&self, owner: &str) -> CodeModeSnapshot {
+        let state = self.state.lock().unwrap();
+        let connected = state.backend.is_some() && state.code_mode_owner.as_deref() == Some(owner);
+        let attributed = state
+            .capabilities
+            .is_some_and(|c| c.attribution && c.background_actions == Some(true));
+        CodeModeSnapshot {
+            epoch: state.epoch,
+            connected,
+            can_count: connected && attributed,
         }
     }
 

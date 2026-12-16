@@ -214,15 +214,33 @@ token anywhere.
 
 Open **Settings → Code Mode** and turn on **Enable local Code Mode**. In a headless configuration, set `"codeModeEnabled": true` in the server's existing configuration file. The setting is off by default. Reconnect clients that cache the MCP tool list after changing it.
 
-On either stdio or authenticated loopback HTTP, enabling the setting adds a `code_mode` tool. It accepts a `code` string such as:
+On stdio and authenticated loopback HTTP, call `code_mode_search` with
+`{"query":""}` to see the three available JavaScript method signatures. Search
+never lists apps or windows. Pass an async function body as `code_mode`'s
+`code` string. Only its final JSON value is returned, not intermediate reads.
 
 ```js
-const status = await tools.desktop_status({});
-const windows = await tools.desktop_window_count({});
-return [status, windows];
+const caps = await tools.desktop_capabilities({});
+if (!caps.windowCountSupported) return { checked: false };
+const { count } = await tools.desktop_window_count({});
+return { checked: true, anyOpen: count > 0 };
 ```
 
-This is a local, limited syntax, not a JavaScript runtime or a Cloudflare service. It accepts at most 2,048 bytes and eight read-only observations, each with an empty JSON object, followed by a return of a bound variable or array of bound variables. Status exposes only the server connection flag; capabilities report platform support, not live OS permissions. Window count returns only `{ "count": number }`. Add individual apps to **Allowed apps**, then call the direct `desktop_connect` tool from that same client before running the example. Use it to see whether one of those apps has an open window before attempting any separate, approved direct action. The count includes only windows whose identity the backend can verify against explicitly listed apps, even when **Allow all apps** is on. No titles, identifiers or window content are returned; no connect or permission prompt is initiated by a batch. Disconnects, reconnects and access changes invalidate in-flight counts. Unavailable attribution, scan limits (256 reported windows, 32 allowed candidates, four seconds) or failed backend checks return an error rather than a guessed count. Code Mode cannot take screenshots, send input, access files or the network, or run host code. The existing direct tools and app permissions are unchanged in both modes.
+- `desktop_status({})` reports whether **this client** connected.
+  `desktop_capabilities({})` reports platform features, not live OS grants.
+  `windowCountSupported` requires an attributed connection for this client.
+- For counts, first add individual apps to **Allowed apps**, then use the direct
+  `desktop_connect` tool from this client. Even **Allow all apps** does not
+  count other windows. A run scans once, revalidating authority on every read
+  and before returning. Reconnects and policy changes invalidate pending results.
+  No titles, identifiers, or window content are exposed.
+- Each program runs in a fresh local WebAssembly sandbox with no host filesystem,
+  network, screen capture, input, or permission-prompt APIs. Code Mode does not
+  use a hosted service. The runner accepts 2,048 UTF-8 source bytes, eight calls,
+  and an 8 KiB JSON result, with one run at a time per server and a five-second
+  deadline. A scan can inspect up to 256 reported windows and 32 candidates
+  within four seconds. A failed or over-budget observation returns an error,
+  never a partial result. Direct tools and app permissions do not change.
 
 ## Tools and platform support
 
@@ -272,16 +290,25 @@ aevra-desktop --version
 
 ## Build from source
 
+The local Code Mode runner is built into both desktop and CLI binaries. Before
+the first build/test, and whenever the runner revision changes, prepare the
+WebAssembly guest from the same immutable Git revision as its Rust host. Run
+the preparation step natively on each OS and architecture; precompiled bytes
+are target-specific and are not part of the source checkout. No
+Node.js, helper daemon or runtime download is required after installation.
+
 The source uses the aevra v1.2.1 submodule plus a reviewed canonical helper overlay exported from the sibling Aevra repository. Run `node scripts/prepare-helper.mjs` after initializing submodules. The overlay is hash-checked, idempotent, and refuses local edits; it does not change the pinned base revision.
 
 ```sh
 git clone --recurse-submodules https://github.com/the-long-ride/aevra-desktop-use aevra-desktop
 cd aevra-desktop
 node scripts/prepare-helper.mjs
-cargo build --release
+rustup target add wasm32-wasip1
+node scripts/prepare-code-mode.mjs
+cargo build --release --locked
 ```
 
-Needs a recent stable Rust (1.95 or newer) and Node.js 24 for `scripts/check-pins.mjs`, which
+Needs a recent stable Rust (1.96 or newer) and Node.js 24 for `scripts/check-pins.mjs`, which
 checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; native input needs the X11/XTest session and capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
 the .NET 8 SDK; it skips itself without one.
 
