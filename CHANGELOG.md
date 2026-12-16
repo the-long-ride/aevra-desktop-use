@@ -9,13 +9,14 @@
 ### Security
 
 - Update MCP, async I/O, JSON, URL and platform dependencies to patched versions identified by the locked dependency audit.
+- Update the separately pinned Code Mode runner to a Core revision using patched Wasmtime 50.0.4. The guest contract and native helper pin are unchanged.
 - Code Mode is off by default. It executes in a fresh, bounded local sandbox without host filesystem, network, capture, input, or permission-prompt access. An attributed direct connection is required for counts. Policy and session changes invalidate pending results.
 
 ### Packaging
 
 - Build the sandbox guest from the pinned source for each target and embed it in the Desktop and headless CLI binaries. Direct tools, app permissions and the canonical native-helper pin are unchanged.
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-11-29
 
 ### Added
 

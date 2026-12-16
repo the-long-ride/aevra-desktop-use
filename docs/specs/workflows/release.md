@@ -8,12 +8,12 @@ summary: "Prepare both independent Aevra pins, verify the canonical version, and
 tags: ["release", "version", "lockfile", "build"]
 source_paths: [".cargo/config.toml", ".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitmodules", "Cargo.lock", "Cargo.toml", "crates/desktop-app/Cargo.toml", "crates/desktop-core/Cargo.toml", "crates/desktop-mcp/Cargo.toml", "crates/desktop-mcp/build.rs", "crates/desktop-policy/Cargo.toml", "packaging/licenses/code-mode/README.md", "packaging/macos/Info.plist", "patches/helper-parity.json", "patches/helper-parity.patch", "scripts/check-pins.mjs", "scripts/code-mode-build.test.mjs", "scripts/helper-overlay.test.mjs", "scripts/library-boundary.test.mjs", "scripts/prepare-code-mode.mjs", "scripts/prepare-helper.mjs", "scripts/release-target.mjs", "scripts/release-workflows.test.mjs"]
 related_specs: ["feature.local-code-mode", "feature.http-startup-port"]
-last_doc_update_at: "2026-12-16T10:13:38+00:00"
-last_verified_at: "2026-12-16T10:23:39+00:00"
+last_doc_update_at: "2026-12-16T10:50:55+00:00"
+last_verified_at: "2026-12-16T10:50:55+00:00"
 last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_at: "2026-12-16T16:28:38+07:00"
-source_fingerprint: "sha256:de5a624412c2a927f720b4128889094b2354f6dd67fac56e9682193f3fa13929"
+source_fingerprint: "sha256:125e8dab7be64895037f25b3d5d4739ac7fa225478a383cd5a4e280ae586a286"
 ---
 
 # Build, version and release Desktop
@@ -46,8 +46,9 @@ pull request does not publish a release.
 ## Workflow
 
 1. Initialize the pinned native helper and prepare its overlay.
-2. Build the pinned Code Mode artifact on the target platform, then build with
-   Cargo's lockfile. Keep macOS bundle placeholders in source: packaging fills them.
+2. Use Rust 1.97.1 or a newer stable release. Build the pinned Code Mode artifact
+   on the target platform, then build with Cargo's lockfile. Keep macOS bundle
+   placeholders in source: packaging fills them.
 3. On an authorized release, use the validated matching tag. The required CI
    must pass before packages can advance to publishing.
 

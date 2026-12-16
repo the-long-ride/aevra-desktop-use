@@ -7,7 +7,7 @@ publish.workspace = true
 description = "aevra desktop_* MCP tools behind the allowlist gate, over stdio and loopback HTTP."
 
 [dependencies]
-aevra-code-mode = { git = "https://github.com/the-long-ride/aevra.git", rev = "71500fe542c8110facdd1c466025bb4b03ec99b8", features = ["embedded-guest"] }
+aevra-code-mode = { git = "https://github.com/the-long-ride/aevra.git", rev = "43efca62ee8e63696d72fdb42c2ce1439f4693f9", features = ["embedded-guest"] }
 desktop-core = { path = "../desktop-core" }
 desktop-policy = { path = "../desktop-policy" }
 serde.workspace = true

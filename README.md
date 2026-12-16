@@ -1,6 +1,6 @@
 # aevra-desktop
 
-Latest release: **1.0.0**. Current source version: **1.1.0** (not released yet; see the [changelog](CHANGELOG.md)).
+Latest release: **1.1.0**. Current source version: **1.2.0** (not released yet; see the [changelog](CHANGELOG.md)).
 
 A native desktop-control MCP server. It runs the desktop backends from
 [aevra](https://github.com/the-long-ride/aevra) in-process and exposes the `desktop_*` tools to
@@ -308,7 +308,7 @@ node scripts/prepare-code-mode.mjs
 cargo build --release --locked
 ```
 
-Needs a recent stable Rust (1.96 or newer) and Node.js 24 for `scripts/check-pins.mjs`, which
+Use stable Rust 1.97.1 or newer and Node.js 24 for `scripts/check-pins.mjs`, which
 checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; native input needs the X11/XTest session and capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
 the .NET 8 SDK; it skips itself without one.
 
