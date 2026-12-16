@@ -161,13 +161,12 @@ jobs:
       - name: Test (headless CLI)
         run: cargo test -p desktop-app --no-default-features --lib --locked --test code_mode_stdio
 
-      - name: Native X11 capture and input
+      - name: Native X11 capture and foreground input refusal
         if: runner.os == 'Linux'
         env:
           AEVRA_GTK_FIXTURE: ${{ github.workspace }}/vendor/aevra/helper/tests/fixtures/portable_gtk_fixture.py
-        # Native X11/AT-SPI input depends on hosted-runner timing. Preserve the
-        # strict production input budget and required acceptance tests, but
-        # tolerate a single transient runner failure in a fresh D-Bus/Xvfb run.
+        # Preserve native capture and foreground refusal checks.
+        # Retry a transient hosted failure in a fresh session.
         run: |
           for attempt in 1 2; do
             if dbus-run-session -- cargo test -p aevra-desktop-helper --locked native_x11_ -- --ignored --nocapture --test-threads=1; then

@@ -8,12 +8,12 @@ summary: "Prepare both independent Aevra pins, verify the canonical version, and
 tags: ["release", "version", "lockfile", "build"]
 source_paths: [".cargo/config.toml", ".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitmodules", "Cargo.lock", "Cargo.toml", "crates/desktop-app/Cargo.toml", "crates/desktop-core/Cargo.toml", "crates/desktop-mcp/Cargo.toml", "crates/desktop-mcp/build.rs", "crates/desktop-policy/Cargo.toml", "packaging/licenses/code-mode/README.md", "packaging/macos/Info.plist", "patches/helper-parity.json", "patches/helper-parity.patch", "scripts/check-pins.mjs", "scripts/code-mode-build.test.mjs", "scripts/helper-overlay.test.mjs", "scripts/library-boundary.test.mjs", "scripts/prepare-code-mode.mjs", "scripts/prepare-helper.mjs", "scripts/release-target.mjs", "scripts/release-workflows.test.mjs"]
 related_specs: ["feature.local-code-mode", "feature.http-startup-port"]
-last_doc_update_at: "2026-12-16T10:50:55+00:00"
+last_doc_update_at: "2026-12-16T11:22:40+00:00"
 last_verified_at: "2026-12-16T10:50:55+00:00"
 last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_at: "2026-12-16T16:28:38+07:00"
-source_fingerprint: "sha256:125e8dab7be64895037f25b3d5d4739ac7fa225478a383cd5a4e280ae586a286"
+last_source_change_at: "2026-12-16T11:22:40+00:00"
+source_fingerprint: "sha256:30f92b3ea58c25a33c16724c2532786cc6d67a4d4652af8708a1e46919bdd310"
 ---
 
 # Build, version and release Desktop
@@ -33,7 +33,9 @@ pull request does not publish a release.
 - `vendor/aevra` supplies the canonical native helper. Its gitlink is checked
   against the overlay manifest and source hashes. The overlay script completes
   an intact baseline or accepts an already prepared tree; it refuses drift or
-  partial changes instead of discarding user edits.
+  partial changes instead of discarding user edits. The validated overlay carries
+  the canonical X11 foreground-input refusal without moving the helper gitlink or
+  the separate Code Mode source pin. Both GUI and CLI consume the same helper.
 - Desktop's sandbox runner is a separate exact Cargo Git revision. The guest and
   precompile tool come from that same checkout. Build native bytes on the host
   matching the intended release target. The build checks revision, target, path
@@ -63,8 +65,10 @@ pull request does not publish a release.
 
 `check-pins.mjs` verifies the prepared helper/library boundary. The Code Mode
 build, overlay, library-boundary and release-workflow tests use local fixtures.
-Version checks do not prove that the platform-specific binaries have run or
-that any release has been published.
+The X11 safety checks keep captured-window attribution and prove no foreground
+requests dispatch; the ordinary mocked tests keep authorized semantic actions
+separate. Private native X11 and Wayland fixtures remain hosted checks. Version
+checks do not prove platform-specific runtime operation or publication.
 
 ## Related documentation
 

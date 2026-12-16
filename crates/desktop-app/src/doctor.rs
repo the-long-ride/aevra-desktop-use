@@ -203,7 +203,8 @@ pub fn render_text(report: &Report) -> String {
                 let recovery=match report.platform.as_str() {
                     "macos" if key=="capture"=>"Grant Screen Recording in System Settings > Privacy & Security; reconnect afterward.",
                     "macos"=>"Grant Accessibility in System Settings > Privacy & Security; reconnect afterward.",
-                    "linux"=>"For X11, enable AT-SPI, XTest and a compositing window manager. For GNOME Wayland, install/enable the Aevra Desktop Access companion and enable access and approve the helper path in its panel menu, then reconnect. Locking or pausing revokes access. KDE KWin 6.6 needs the native companion built for the installed KWin release, a private helper-path grant with a fresh nonce, and reconnect. No XWayland/uinput fallback.",
+                    "linux" if key=="capture"=>"For X11 window capture, use a compositing window manager. On Wayland, install the supported GNOME or KDE KWin companion, grant the helper path, and reconnect.",
+                    "linux"=>"X11 foreground input is unavailable. Use authorized AT-SPI semantic actions, or install the supported GNOME or KDE KWin Wayland companion, grant the helper path, and reconnect. Locking or pausing revokes access. No XWayland/uinput fallback.",
                     _=>"Check the interactive desktop and native backend permissions, then reconnect.",
                 };
                 line(format!("  {recovery}"));

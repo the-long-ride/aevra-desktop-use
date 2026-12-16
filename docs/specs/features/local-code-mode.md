@@ -8,12 +8,12 @@ summary: "Run bounded, read-only JavaScript over stdio or authenticated loopback
 tags: ["desktop", "sandbox", "mcp", "authorization"]
 source_paths: ["crates/desktop-app/src/exec.rs", "crates/desktop-app/src/ui/settings_screen.rs", "crates/desktop-app/tests/code_mode_stdio.rs", "crates/desktop-mcp/src/code_mode.rs", "crates/desktop-mcp/src/code_mode/broker.rs", "crates/desktop-mcp/src/code_mode/protocol.rs", "crates/desktop-mcp/src/embedded_runner.rs", "crates/desktop-mcp/src/handlers/mod.rs", "crates/desktop-mcp/src/handlers/read.rs", "crates/desktop-mcp/src/http.rs", "crates/desktop-mcp/src/rmcp_server.rs", "crates/desktop-mcp/src/session.rs", "crates/desktop-mcp/tests/code_mode.rs", "crates/desktop-mcp/tests/transport.rs", "crates/desktop-policy/src/config.rs", "crates/desktop-policy/src/gate.rs"]
 related_specs: ["workflow.release", "feature.http-startup-port"]
-last_doc_update_at: "2026-12-16T10:13:38+00:00"
+last_doc_update_at: "2026-12-16T11:22:40+00:00"
 last_verified_at: "2026-12-16T10:13:38+00:00"
 last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_at: "2026-12-16T16:28:38+07:00"
-source_fingerprint: "sha256:4d9af284bda4a776096e1d666590ef87efbeea2844cc62d1e40a04db6233d347"
+last_source_change_at: "2026-12-16T11:22:40+00:00"
+source_fingerprint: "sha256:3a9b55890da47944457409e8afc74eca8cb773ae54eda6d564821c95bb44f299"
 ---
 
 # Local Desktop Code Mode
@@ -36,7 +36,8 @@ separate.
   `code_mode`; it returns only the final JSON value.
 - `desktop_status` reports this client's connection state. `desktop_capabilities`
   reports platform features, not whether OS capture or input permission has been
-  granted. Only an attributed direct `desktop_connect` for the same client makes
+  granted. On X11 it reports foreground input unsupported and still advertises
+  window capture capability. Only an attributed direct `desktop_connect` for the same client makes
   `desktop_window_count` available.
 - Counts include only individually allowed, positively attributed native windows,
   even if Allow all apps is on. Own, refused, and stale targets are excluded. No

@@ -48,7 +48,7 @@ See the [startup-port specification](docs/specs/2026-10-19-custom-startup-port.m
 and [1.0.0 changelog](CHANGELOG.md#100---2026-10-19) for its invocation-only scope,
 Settings behavior and existing-instance recovery.
 
-The native UI now groups controls with clearer borders and spacing, uses Aevra's canonical logo, and provides a responsive Activity toolbar plus author/source links. Foreground capture/input adapters cover Windows, macOS 13+, Ubuntu X11, GNOME Wayland and KDE KWin 6.6; consult the [platform table](#tools-and-platform-support) for runtime prerequisites and acceptance limits.
+The native UI now groups controls with clearer borders and spacing, uses Aevra's canonical logo, and provides a responsive Activity toolbar plus author/source links. Window capture is supported on Windows, macOS 13+, Ubuntu X11, GNOME Wayland and KDE KWin 6.6. Foreground clicks, typing, keys and scrolling are not available on X11; see the [platform table](#tools-and-platform-support) for alternatives and prerequisites.
 
 Window reads carry the original authorized identity and recheck the current allowlist before returning data. Disconnect/reconnect invalidates session generations, pending connect/read completions and stale refs/mappings. GNOME refuses Shell-owned keyboard input and handles decorated frame/buffer geometry; KDE wheel input accepts fractional native pointer positions.
 
@@ -252,9 +252,9 @@ Seventeen tools, with the names and input schemas of aevra's desktop tools, minu
 | Session, app/window discovery, describe         | yes     | AX permission                                                 | AT-SPI provider                                     |
 | Semantic actions, leases and `desktop_act_many` | yes     | AX                                                            | AT-SPI                                              |
 | `desktop_capture`                               | yes     | ScreenCaptureKit; Screen Recording; native acceptance pending | Ubuntu X11 Composite; GNOME and KWin 6.6 companions |
-| Foreground click/type/key/scroll                | yes     | CoreGraphics; Accessibility; native acceptance pending        | Ubuntu X11 XTest; GNOME and KWin 6.6 companions     |
+| Foreground click/type/key/scroll                | yes     | CoreGraphics; Accessibility; native acceptance pending        | GNOME and KWin 6.6 companions; refused on X11      |
 
-Capture and input readiness are probed separately. `doctor` reports recovery steps, and missing runtime permission returns `DESKTOP_PERMISSION_REQUIRED`. All operations retain the app allowlist; whole-desktop capture remains refused. **Ubuntu X11, GNOME Wayland and KDE KWin 6.6 have native adapters.** GNOME needs the bundled Aevra Desktop Access companion: install/enable its extension, enable access, connect once, approve the actual helper path in its panel menu and reconnect. Lock/pause revokes access. Native GNOME 50/Ubuntu 26.04 fixtures run through both repositories; GNOME 46 CI is configured. KDE KWin 6.6 now has a native companion built against the exact compositor version; see the [roadmap](docs/ROADMAP.md) and [Wayland setup](https://github.com/the-long-ride/aevra/blob/main/docs/user-manual/22-wayland-desktop.md). XWayland and privileged uinput fallback remain refused.
+Capture and input readiness are probed separately. `doctor` reports recovery steps, and missing runtime permission returns `DESKTOP_PERMISSION_REQUIRED`. On X11, foreground input returns `DESKTOP_INPUT_UNSUPPORTED` because it cannot be confined to the approved window. Attributed window capture and authorized target-bound AT-SPI semantic actions remain available. All operations retain the app allowlist; whole-desktop capture remains refused. GNOME needs the bundled Aevra Desktop Access companion: install/enable its extension, enable access, connect once, approve the actual helper path in its panel menu and reconnect. Lock/pause revokes access. Native GNOME 50/Ubuntu 26.04 fixtures run through both repositories; GNOME 46 CI is configured. KDE KWin 6.6 now has a native companion built against the exact compositor version; see the [roadmap](docs/ROADMAP.md) and [Wayland setup](https://github.com/the-long-ride/aevra/blob/main/docs/user-manual/22-wayland-desktop.md). XWayland and privileged uinput fallback remain refused.
 
 Background actions go through the platform accessibility API (UI Automation, AX, AT-SPI) and do
 not move the mouse or type into whatever has focus. An app may still take focus when a control
@@ -309,7 +309,7 @@ cargo build --release --locked
 ```
 
 Use stable Rust 1.97.1 or newer and Node.js 24 for `scripts/check-pins.mjs`, which
-checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; native input needs the X11/XTest session and capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
+checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; foreground input needs a supported Wayland companion; X11 window capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
 the .NET 8 SDK; it skips itself without one.
 
 See the [specification index](docs/specs/INDEX.md) for Code Mode, the HTTP startup port and the release workflow.

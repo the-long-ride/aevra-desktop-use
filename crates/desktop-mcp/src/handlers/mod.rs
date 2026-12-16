@@ -37,14 +37,23 @@ pub struct Platform {
 impl Platform {
     /// Adapter availability; live permission readiness comes from backend connect.
     pub fn native() -> Self {
-        Self::for_os(std::env::consts::OS)
+        let scoped_wayland = cfg!(target_os = "linux")
+            && (std::env::var_os("WAYLAND_DISPLAY").is_some()
+                || std::env::var("XDG_SESSION_TYPE").is_ok_and(|value| value == "wayland"));
+        Self::for_session(std::env::consts::OS, scoped_wayland)
     }
 
+    /// Without a known compositor session, Linux advertises capture only.
     pub fn for_os(os: &str) -> Self {
-        let supported = matches!(os, "windows" | "macos" | "linux");
+        Self::for_session(os, false)
+    }
+
+    fn for_session(os: &str, scoped_wayland: bool) -> Self {
+        let desktop = matches!(os, "windows" | "macos");
+        let linux = os == "linux";
         Self {
-            foreground_input: supported,
-            capture: supported,
+            foreground_input: desktop || (linux && scoped_wayland),
+            capture: desktop || linux,
         }
     }
 
@@ -56,6 +65,21 @@ impl Platform {
         } else {
             "linux"
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn desktop_foreground_support_requires_a_scoped_linux_session() {
+    for (os, wayland, input, capture) in [
+        ("linux", false, false, true),
+        ("linux", true, true, true),
+        ("windows", false, true, true),
+        ("macos", false, true, true),
+        ("unknown", true, false, false),
+    ] {
+        let platform = Platform::for_session(os, wayland);
+        assert_eq!((platform.foreground_input, platform.capture), (input, capture));
     }
 }
 

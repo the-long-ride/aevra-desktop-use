@@ -110,12 +110,12 @@
     {
       "path": "helper/src/native_x11_races.rs",
       "before": null,
-      "after": "9366496bb659fe0e15d64707bb1e482e0bd7ce072b1aa58eef4c68dc394fc73f"
+      "after": "e7ab3d32e488c90bb9b12b87f870e156f4efdbea1fde072785427c539be07353"
     },
     {
       "path": "helper/src/native_x11_tests.rs",
       "before": null,
-      "after": "fbbda163601cc4262e2cfe2b8ca730f27bd7213ded7dd4e83276864103561265"
+      "after": "d0d23b9991d9687b4e8805b0a54a95ea38e3a82f9998e715ff9eaff0cef254ed"
     },
     {
       "path": "helper/src/portable.rs",
@@ -150,12 +150,17 @@
     {
       "path": "helper/src/portable_foreground.rs",
       "before": null,
-      "after": "a13ceff9bc90a90215d3bff259291dba1edd563ee0692d93a914e39f120d52cb"
+      "after": "bc456f098287f4e354f579b4e47a6c14f33c2eb81c52e99f990e749489a8afe5"
     },
     {
       "path": "helper/src/portable_input.rs",
       "before": null,
-      "after": "1e068de40a9628a493d9286a6a2e907176a28e9b0f19af963121a84121c9fd98"
+      "after": "8969e2615596f78a320896e62a01a456e6d784fd2bbe9b39528b4885f152f3e6"
+    },
+    {
+      "path": "helper/src/portable_input_linux_policy.rs",
+      "before": null,
+      "after": "18c45cc65ec9b6e6aa2808f5402509b824d3dbfbdd31b3ad05172eb2c4763d45"
     },
     {
       "path": "helper/src/portable_macos.rs",

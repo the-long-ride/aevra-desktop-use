@@ -1,4 +1,4 @@
-//! Foreground input: click, type, key and scroll. Windows only.
+//! Foreground input: click, type, key and scroll on supported native transports.
 
 use super::{arg_str, public_window, unexpected_reply, Output, Server};
 use desktop_core::{ActRequest, Call, DesktopError, Reply, ScreenState};
@@ -56,7 +56,11 @@ impl Server {
         if !self.platform.foreground_input {
             return Err(DesktopError::new(
                 "DESKTOP_INPUT_UNSUPPORTED",
-                "No native foreground input adapter is available on this platform.",
+                if cfg!(target_os = "linux") {
+                    "Foreground input on Linux requires a supported Wayland companion. X11 still supports window capture and authorized accessibility actions."
+                } else {
+                    "No native foreground input adapter is available on this platform."
+                },
             ));
         }
         let (backend, _) = self.connected().await?;

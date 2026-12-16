@@ -4154,8 +4154,8 @@ diff --git a/helper/src/native_x11_races.rs b/helper/src/native_x11_races.rs
 new file mode 100644
 --- /dev/null
 +++ b/helper/src/native_x11_races.rs
-@@ -0,0 +1,139 @@
-+//! Real revocation on the private X server, including halfway through typing.
+@@ -0,0 +1,92 @@
++//! No keyboard or pointer dispatch on the private X server, even with matching focus.
 +use super::*;
 +use crate::backend::{DesktopBackend, TargetIdentityRequest, WindowIdentity};
 +use x11rb::protocol::Event;
@@ -4165,7 +4165,6 @@ new file mode 100644
 +    target: &WindowIdentity,
 +    display: &str,
 +    original: u32,
-+    state: &std::path::Path,
 +) {
 +    let (c, n) = x11rb::connect(Some(display)).unwrap();
 +    let root = c.setup().roots[n].root;
@@ -4181,7 +4180,12 @@ new file mode 100644
 +        0,
 +        WindowClass::INPUT_OUTPUT,
 +        c.setup().roots[n].root_visual,
-+        &CreateWindowAux::new().event_mask(EventMask::KEY_PRESS | EventMask::BUTTON_PRESS),
++        &CreateWindowAux::new().event_mask(
++            EventMask::KEY_PRESS
++                | EventMask::KEY_RELEASE
++                | EventMask::BUTTON_PRESS
++                | EventMask::BUTTON_RELEASE,
++        ),
 +    )
 +    .unwrap()
 +    .check()
@@ -4214,83 +4218,32 @@ new file mode 100644
 +        request.expected_target = Some(identity.clone());
 +        request
 +    };
-+    focus(blocked);
-+    for value in [
-+        serde_json::json!({"op":"click","x":30,"y":40}),
-+        serde_json::json!({"op":"type","text":"must not land"}),
-+        serde_json::json!({"op":"key","keys":"ctrl+a"}),
-+        serde_json::json!({"op":"scroll","deltaY":120}),
-+    ] {
-+        assert!(
-+            backend.act(action(value)).is_err(),
-+            "input after authorization race"
-+        );
-+    }
-+    assert_no_effects(&c);
-+    focus(original);
-+    backend
-+        .act(action(
-+            serde_json::json!({"op":"key","keys":"ctrl+a backspace"}),
-+        ))
-+        .unwrap();
-+    let path = state.to_owned();
-+    let display = display.to_owned();
-+    let switcher = std::thread::spawn(move || {
-+        let (c, _) = x11rb::connect(Some(&display)).unwrap();
-+        let deadline = Instant::now() + Duration::from_secs(6);
-+        loop {
-+            let value = std::fs::read(&path)
-+                .ok()
-+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
-+            if value
-+                .and_then(|v| v["text"].as_str().map(|s| s.len()))
-+                .is_some_and(|len| len >= 100)
-+            {
-+                c.change_property32(
-+                    PropMode::REPLACE,
-+                    root,
-+                    active,
-+                    AtomEnum::WINDOW,
-+                    &[blocked],
-+                )
-+                .unwrap()
-+                .check()
-+                .unwrap();
-+                c.set_input_focus(InputFocus::PARENT, blocked, x11rb::CURRENT_TIME)
-+                    .unwrap()
-+                    .check()
-+                    .unwrap();
-+                c.flush().unwrap();
-+                return;
-+            }
-+            assert!(
-+                Instant::now() < deadline,
-+                "typing never reached revocation checkpoint"
-+            );
-+            std::thread::sleep(Duration::from_millis(5));
++    for (window, phase) in [(original, "approved focus"), (blocked, "blocked focus")] {
++        focus(window);
++        for value in [
++            serde_json::json!({"op":"click","x":30,"y":40}),
++            serde_json::json!({"op":"type","text":"native fixture"}),
++            serde_json::json!({"op":"key","keys":"ctrl+a"}),
++            serde_json::json!({"op":"scroll","deltaY":120}),
++        ] {
++            assert_x11_refusal(&backend.act(action(value)).unwrap_err());
 +        }
-+    });
-+    let result = backend.act(action(
-+        serde_json::json!({"op":"type","text":"a".repeat(600)}),
-+    ));
-+    switcher.join().unwrap();
-+    assert!(result.unwrap_err().starts_with("DESKTOP_OUTCOME_UNKNOWN"));
-+    std::thread::sleep(Duration::from_millis(40));
-+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(state).unwrap()).unwrap();
-+    let count = value["text"].as_str().unwrap().len();
-+    assert!(
-+        (100..600).contains(&count),
-+        "input must stop after revocation, observed {count}"
-+    );
-+    assert_no_effects(&c);
++        assert_no_effects(&c, phase);
++    }
 +}
 +
-+fn assert_no_effects(c: &impl Connection) {
++pub(super) fn assert_no_effects(c: &impl Connection, phase: &str) {
 +    c.get_input_focus().unwrap().reply().unwrap();
 +    while let Some(event) = c.poll_for_event().unwrap() {
 +        assert!(
-+            !matches!(event, Event::KeyPress(_) | Event::ButtonPress(_)),
-+            "blocked window received input"
++            !matches!(
++                event,
++                Event::KeyPress(_)
++                    | Event::KeyRelease(_)
++                    | Event::ButtonPress(_)
++                    | Event::ButtonRelease(_)
++            ),
++            "blocked window received input ({phase})"
 +        );
 +    }
 +}
@@ -4298,8 +4251,8 @@ diff --git a/helper/src/native_x11_tests.rs b/helper/src/native_x11_tests.rs
 new file mode 100644
 --- /dev/null
 +++ b/helper/src/native_x11_tests.rs
-@@ -0,0 +1,435 @@
-+//! Real X server regression: isolated capture, actual XTest events and occlusion.
+@@ -0,0 +1,406 @@
++//! Private X server regression: isolated capture, occlusion and foreground input refusal.
 +//! Explicit ignored run spawns a private Xvfb; it never connects to the user's desktop.
 +use crate::backend::ActRequest;
 +#[path = "native_x11_races.rs"]
@@ -4376,9 +4329,13 @@ new file mode 100644
 +            0,
 +            WindowClass::INPUT_OUTPUT,
 +            0,
-+            &CreateWindowAux::new()
-+                .background_pixel(color)
-+                .event_mask(EventMask::KEY_PRESS | EventMask::BUTTON_PRESS | EventMask::EXPOSURE),
++            &CreateWindowAux::new().background_pixel(color).event_mask(
++                EventMask::KEY_PRESS
++                    | EventMask::KEY_RELEASE
++                    | EventMask::BUTTON_PRESS
++                    | EventMask::BUTTON_RELEASE
++                    | EventMask::EXPOSURE,
++            ),
 +        )
 +        .unwrap()
 +        .check()
@@ -4482,32 +4439,26 @@ new file mode 100644
 +    let mut click = request("click");
 +    click.x = Some(20);
 +    click.y = Some(20);
-+    portable_input::perform(&click, || Ok(())).unwrap();
 +    let mut key = request("key");
 +    key.keys = Some("ctrl+a".into());
-+    portable_input::perform(&key, || Ok(())).unwrap();
 +    let mut scroll = request("scroll");
 +    scroll.delta_y = Some(-120);
-+    portable_input::perform(&scroll, || Ok(())).unwrap();
-+    let deadline = Instant::now() + Duration::from_secs(3);
-+    let (mut clicked, mut keyed, mut scrolled) = (false, false, false);
-+    while Instant::now() < deadline && !(clicked && keyed && scrolled) {
-+        if let Some(event) = c.poll_for_event().unwrap() {
-+            match event {
-+                x11rb::protocol::Event::ButtonPress(e) => {
-+                    clicked |= e.detail == 1;
-+                    scrolled |= e.detail == 5;
-+                }
-+                x11rb::protocol::Event::KeyPress(_) => keyed = true,
-+                _ => {}
-+            }
-+        } else {
-+            std::thread::sleep(Duration::from_millis(10));
-+        }
++    let mut typing = request("type");
++    typing.text = Some("native fixture".into());
++    assert!(!portable_input::ready());
++    let initial = c.query_pointer(root).unwrap().reply().unwrap();
++    for request in [click, key, scroll, typing] {
++        let error =
++            portable_input::perform(&request, || panic!("X11 dispatch reached the effect guard"))
++                .unwrap_err();
++        assert_x11_refusal(&error);
 +    }
-+    assert!(
-+        clicked && keyed && scrolled,
-+        "native input outcomes missing: click={clicked} key={keyed} wheel={scrolled}"
++    races::assert_no_effects(&c, "direct dispatch");
++    let final_pointer = c.query_pointer(root).unwrap().reply().unwrap();
++    assert_eq!(
++        (initial.root_x, initial.root_y),
++        (final_pointer.root_x, final_pointer.root_y),
++        "refused input moved the pointer",
 +    );
 +    assert_eq!(portable_pixels::focused().unwrap(), a);
 +}
@@ -4522,7 +4473,7 @@ new file mode 100644
 +}
 +#[test]
 +#[ignore = "required backend run needs private D-Bus, GTK3/PyGObject, AT-SPI and Xvfb"]
-+fn native_x11_backend_capture_and_unicode() {
++fn native_x11_backend_capture_and_input_refusal() {
 +    use crate::backend::{CaptureRequest, DescribeRequest, DesktopBackend};
 +    assert!(
 +        std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some(),
@@ -4617,7 +4568,9 @@ new file mode 100644
 +    c.flush().unwrap();
 +    let backend = crate::portable::PortableBackend::new();
 +    let capabilities = backend.connect().expect("AX/AT-SPI provider connection");
-+    assert!(capabilities.capture && capabilities.input);
++    assert!(capabilities.capture && capabilities.tree && capabilities.attribution);
++    assert!(!capabilities.input);
++    assert_eq!(capabilities.background_actions, Some(true));
 +    let deadline = Instant::now() + Duration::from_secs(8);
 +    let target = loop {
 +        if let Ok(windows) = backend.windows() {
@@ -4667,47 +4620,7 @@ new file mode 100644
 +    };
 +    let mut click = action("click");
 +    click.handle = Some(notes.handle.clone());
-+    backend.act(click).expect("fresh native ref click");
-+    let expected = "Aevra café 漢字 ".repeat(20);
-+    let mut typing = action("type");
-+    typing.text = Some(expected.clone());
-+    let started = Instant::now();
-+    backend.act(typing).expect("native Unicode text transport");
-+    eprintln!("280-character native typing: {:?}", started.elapsed());
-+    assert!(
-+        started.elapsed() < Duration::from_millis(7500),
-+        "typing must fit the production input budget"
-+    );
-+    let deadline = Instant::now() + Duration::from_secs(4);
-+    loop {
-+        if read().is_some_and(|v| v["text"] == expected) {
-+            break;
-+        }
-+        assert!(
-+            Instant::now() < deadline,
-+            "exact Unicode input not observed: {:?}",
-+            read()
-+        );
-+        std::thread::sleep(Duration::from_millis(25));
-+    }
-+    let mut select = action("key");
-+    select.keys = Some("ctrl+a".into());
-+    backend.act(select).unwrap();
-+    let mut replace = action("type");
-+    replace.text = Some("Replaced".into());
-+    backend.act(replace).unwrap();
-+    let deadline = Instant::now() + Duration::from_secs(4);
-+    loop {
-+        if read().is_some_and(|v| v["text"] == "Replaced") {
-+            break;
-+        }
-+        assert!(
-+            Instant::now() < deadline,
-+            "Ctrl+A did not select actual entry text: {:?}",
-+            read()
-+        );
-+        std::thread::sleep(Duration::from_millis(25));
-+    }
++    assert_x11_refusal(&backend.act(click).unwrap_err());
 +    let capture = backend
 +        .capture(CaptureRequest {
 +            expected_target: None,
@@ -4727,12 +4640,23 @@ new file mode 100644
 +        .expect("protected entry");
 +    let mut click = action("click");
 +    click.handle = Some(protected.handle.clone());
-+    assert!(
-+        backend.act(click).is_err(),
-+        "protected native ref must be refused"
++    assert_x11_refusal(&backend.act(click).unwrap_err());
++    races::verify(&backend, &target, &display, xid);
++    std::thread::sleep(Duration::from_millis(40));
++    let state = read().unwrap();
++    assert_eq!(state["text"], "", "refused input modified the editor");
++    assert_eq!(
++        state["password"], "",
++        "refused input modified a protected field"
 +    );
-+    assert_eq!(read().unwrap()["password"], "");
-+    races::verify(&backend, &target, &display, xid, &fixture.1);
++    assert_eq!(state["clicks"], 0, "refused input triggered a click");
++}
++
++fn assert_x11_refusal(error: &str) {
++    assert!(
++        error.starts_with("DESKTOP_INPUT_REFUSED: X11 foreground input is unavailable"),
++        "expected explicit X11 refusal, received {error}"
++    );
 +}
 diff --git a/helper/src/portable.rs b/helper/src/portable.rs
 --- a/helper/src/portable.rs
@@ -5716,7 +5640,7 @@ diff --git a/helper/src/portable_foreground.rs b/helper/src/portable_foreground.
 new file mode 100644
 --- /dev/null
 +++ b/helper/src/portable_foreground.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,241 @@
 +//! Native effects behind process-instance, focus, field and occlusion guards.
 +use super::*;
 +use crate::portable_contract::{bind_window, capture_scale, guard_point, Rect};
@@ -5816,6 +5740,7 @@ new file mode 100644
 +    pub(super) fn act_foreground(&self, mut request: ActRequest) -> Result<bool, String> {
 +        let budget = crate::portable_contract::InputBudget::new();
 +        portable_pixels::ensure_session()?;
++        portable_input::require_available()?;
 +        let window = self.focused_window_element()?;
 +        let instance = self.process_instance(&window)?;
 +        let authorized = request.expected_target.as_ref();
@@ -5961,26 +5886,42 @@ diff --git a/helper/src/portable_input.rs b/helper/src/portable_input.rs
 new file mode 100644
 --- /dev/null
 +++ b/helper/src/portable_input.rs
-@@ -0,0 +1,153 @@
-+//! One native input transport, recreated per operation after permission/focus checks.
+@@ -0,0 +1,184 @@
++//! Platform-scoped foreground input; unbound X11 input is never dispatched.
 +use crate::backend::ActRequest;
++#[cfg(target_os = "macos")]
 +use crate::portable_action::prepare;
++#[cfg(target_os = "macos")]
 +use crate::portable_contract::{KeySink, TextSink};
++#[cfg(target_os = "macos")]
 +use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
++
++#[cfg(target_os = "linux")]
++#[path = "portable_input_linux_policy.rs"]
++mod linux_policy;
++#[cfg(target_os = "macos")]
 +fn error(_: impl std::fmt::Display) -> String {
 +    "DESKTOP_OUTCOME_UNKNOWN: native input was refused or interrupted; observe before sending further input".into()
 +}
++#[cfg(target_os = "macos")]
 +fn open() -> Result<Enigo, String> {
 +    crate::portable_pixels::ensure_session()?;
 +    Enigo::new(&Settings{open_prompt_to_get_permissions:false,release_keys_when_dropped:true,..Settings::default()})
-+        .map_err(|_|"DESKTOP_PERMISSION_REQUIRED: native input unavailable; grant Accessibility on macOS or check the X11/XTest session, then reconnect".into())
++        .map_err(|_|"DESKTOP_PERMISSION_REQUIRED: native input unavailable; grant Accessibility on macOS, then reconnect".into())
 +}
 +#[cfg(target_os = "linux")]
++pub fn require_available() -> Result<(), String> {
++    linux_policy::with_scoped_wayland(crate::wayland::active(), || Ok(()))
++}
++
++#[cfg(target_os = "macos")]
++pub fn require_available() -> Result<(), String> {
++    Ok(())
++}
++
++#[cfg(target_os = "linux")]
 +pub fn pointer() -> Result<(i32, i32), String> {
-+    if crate::wayland::active() {
-+        return crate::wayland::pointer();
-+    }
-+    open()?.location().map_err(error)
++    linux_policy::with_scoped_wayland(crate::wayland::active(), crate::wayland::pointer)
 +}
 +#[cfg(target_os = "macos")]
 +pub fn pointer() -> Result<(i32, i32), String> {
@@ -5997,13 +5938,17 @@ new file mode 100644
 +    // not flip with a physical display height (incorrect on Retina displays).
 +    crate::portable_contract::logical_pointer(p.x, p.y)
 +}
++#[cfg(target_os = "linux")]
 +pub fn ready() -> bool {
-+    #[cfg(target_os = "linux")]
-+    if crate::wayland::active() {
-+        return crate::wayland::ready();
-+    }
++    linux_policy::with_scoped_wayland(crate::wayland::active(), || Ok(crate::wayland::ready()))
++        .unwrap_or(false)
++}
++
++#[cfg(target_os = "macos")]
++pub fn ready() -> bool {
 +    open().is_ok()
 +}
++#[cfg(target_os = "macos")]
 +fn key(name: &str) -> Result<Key, String> {
 +    Ok(match name {
 +        "ctrl" => Key::Control,
@@ -6060,7 +6005,9 @@ new file mode 100644
 +        }
 +    })
 +}
++#[cfg(target_os = "macos")]
 +struct Sink(Enigo);
++#[cfg(target_os = "macos")]
 +impl KeySink for Sink {
 +    type Key = Key;
 +    fn key(&mut self, key: &Key, down: bool) -> Result<(), String> {
@@ -6076,12 +6023,14 @@ new file mode 100644
 +            .map_err(error)
 +    }
 +}
++#[cfg(target_os = "macos")]
 +impl TextSink for Sink {
 +    fn text(&mut self, text: &str) -> Result<(), String> {
 +        self.0.text(text).map_err(error)
 +    }
 +}
 +
++#[cfg(target_os = "macos")]
 +impl crate::input_executor::InputSink for Sink {
 +    fn move_pointer(&mut self, x: i32, y: i32) -> Result<(), String> {
 +        self.0.move_mouse(x, y, Coordinate::Abs).map_err(error)
@@ -6102,18 +6051,69 @@ new file mode 100644
 +        self.0.scroll(steps, Axis::Vertical).map_err(error)
 +    }
 +}
++#[cfg(target_os = "linux")]
++pub fn perform(
++    request: &ActRequest,
++    guard: impl FnMut() -> Result<(), String>,
++) -> Result<bool, String> {
++    linux_policy::with_scoped_wayland(crate::wayland::active(), || {
++        crate::wayland_input::perform(request, guard)
++    })
++}
++
++#[cfg(target_os = "macos")]
 +pub fn perform(
 +    request: &ActRequest,
 +    mut guard: impl FnMut() -> Result<(), String>,
 +) -> Result<bool, String> {
-+    #[cfg(target_os = "linux")]
-+    if crate::wayland::active() {
-+        return crate::wayland_input::perform(request, guard);
-+    }
 +    let action = prepare(request, key)?;
 +    guard()?;
 +    let mut sink = Sink(open()?);
 +    crate::input_executor::execute(&mut sink, action, guard)
++}
+diff --git a/helper/src/portable_input_linux_policy.rs b/helper/src/portable_input_linux_policy.rs
+new file mode 100644
+--- /dev/null
++++ b/helper/src/portable_input_linux_policy.rs
+@@ -0,0 +1,39 @@
++//! Native Linux foreground input is routed only through the scoped Wayland backend.
++
++pub(super) fn with_scoped_wayland<T>(
++    wayland: bool,
++    operation: impl FnOnce() -> Result<T, String>,
++) -> Result<T, String> {
++    if !wayland {
++        return Err("DESKTOP_INPUT_REFUSED: X11 foreground input is unavailable because delivery cannot be confined to the approved window. Use authorized accessibility actions or a supported Wayland session.".into());
++    }
++    operation()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::cell::Cell;
++
++    #[test]
++    fn x11_refuses_without_invoking_even_a_ready_dispatcher() {
++        let dispatched = Cell::new(0);
++        let result = with_scoped_wayland(false, || {
++            dispatched.set(dispatched.get() + 1);
++            Ok(())
++        });
++        assert_eq!(dispatched.get(), 0);
++        let error = result.unwrap_err();
++        assert!(error.starts_with("DESKTOP_INPUT_REFUSED:"));
++        assert!(error.contains("X11"));
++    }
++
++    #[test]
++    fn scoped_wayland_preserves_dispatch_and_provider_errors() {
++        assert_eq!(with_scoped_wayland(true, || Ok(7)), Ok(7));
++        assert_eq!(
++            with_scoped_wayland(true, || Err::<(), _>("provider unavailable".into())),
++            Err("provider unavailable".into())
++        );
++    }
 +}
 diff --git a/helper/src/portable_macos.rs b/helper/src/portable_macos.rs
 new file mode 100644
