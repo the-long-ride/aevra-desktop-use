@@ -10,7 +10,7 @@ description = "aevra desktop helper backends compiled in-process, driven through
 aevra-desktop-helper = { path = "../../vendor/aevra/helper" }
 serde = { version = "1.0.214", features = ["derive"] }
 serde_json = "1.0.132"
-tokio = { version = "=1.53.2", default-features = false, features = ["sync"] }
+tokio = { version = "=1.53.3", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
-tokio = { version = "=1.53.2", features = ["rt", "rt-multi-thread", "macros", "time"] }
+tokio = { version = "=1.53.3", features = ["rt", "rt-multi-thread", "macros", "time"] }

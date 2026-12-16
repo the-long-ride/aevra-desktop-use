@@ -8,6 +8,7 @@
 
 ### Security
 
+- Update MCP, async I/O, JSON, URL and platform dependencies to patched versions identified by the locked dependency audit.
 - Code Mode is off by default. It executes in a fresh, bounded local sandbox without host filesystem, network, capture, input, or permission-prompt access. An attributed direct connection is required for counts. Policy and session changes invalidate pending results.
 
 ### Packaging
