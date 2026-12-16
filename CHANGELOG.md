@@ -1,8 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - Unreleased
 
-- Add opt-in, local JavaScript Code Mode with method discovery, isolated execution, and per-call authorization for desktop metadata and individually allowed window counts. Direct tools and app permissions are unchanged.
+### Added
+
+- Add optional local JavaScript Code Mode to both MCP transports. Discover read-only methods, combine connection status and platform capabilities, and count windows from individually allowed apps.
+
+### Security
+
+- Code Mode is off by default. It executes in a fresh, bounded local sandbox without host filesystem, network, capture, input, or permission-prompt access. An attributed direct connection is required for counts. Policy and session changes invalidate pending results.
+
+### Packaging
+
+- Build the sandbox guest from the pinned source for each target and embed it in the Desktop and headless CLI binaries. Direct tools, app permissions and the canonical native-helper pin are unchanged.
 
 ## [1.1.0] - Unreleased
 

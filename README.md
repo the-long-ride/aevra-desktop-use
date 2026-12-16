@@ -52,7 +52,7 @@ The native UI now groups controls with clearer borders and spacing, uses Aevra's
 
 Window reads carry the original authorized identity and recheck the current allowlist before returning data. Disconnect/reconnect invalidates session generations, pending connect/read completions and stale refs/mappings. GNOME refuses Shell-owned keyboard input and handles decorated frame/buffer geometry; KDE wheel input accepts fractional native pointer positions.
 
-The additional native/UI work above is recorded under [1.0.0](CHANGELOG.md#100---2026-10-19); the source tree is at the unreleased version **1.1.0**. Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
+The additional native/UI work above is recorded under [1.0.0](CHANGELOG.md#100---2026-10-19); the source tree is at the unreleased version **1.2.0**. This minor update adds optional local Code Mode; see the [Code Mode specification](docs/specs/features/local-code-mode.md) and [1.2.0 changelog](CHANGELOG.md#120---unreleased). Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
 
 ## Install
 
@@ -312,7 +312,7 @@ Needs a recent stable Rust (1.96 or newer) and Node.js 24 for `scripts/check-pin
 checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; native input needs the X11/XTest session and capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
 the .NET 8 SDK; it skips itself without one.
 
-See `docs/specs/` for the design.
+See the [specification index](docs/specs/INDEX.md) for Code Mode, the HTTP startup port and the release workflow.
 
 ## Native capture/input verification
 
