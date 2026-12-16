@@ -79,7 +79,10 @@ fn desktop_foreground_support_requires_a_scoped_linux_session() {
         ("unknown", true, false, false),
     ] {
         let platform = Platform::for_session(os, wayland);
-        assert_eq!((platform.foreground_input, platform.capture), (input, capture));
+        assert_eq!(
+            (platform.foreground_input, platform.capture),
+            (input, capture)
+        );
     }
 }
 

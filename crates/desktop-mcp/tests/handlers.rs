@@ -538,7 +538,9 @@ async fn foreground_input_is_unsupported_where_the_platform_says_so() {
 #[tokio::test]
 async fn unbound_linux_keeps_authorized_capture_and_semantic_actions() {
     let mut h = harness_with_notepad();
-    h.server = h.server.with_platform(desktop_mcp::Platform::for_os("linux"));
+    h.server = h
+        .server
+        .with_platform(desktop_mcp::Platform::for_os("linux"));
     h.state.lock().unwrap().capabilities = Some(desktop_core::Capabilities {
         input: false,
         capture: true,

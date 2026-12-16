@@ -13,7 +13,7 @@ last_verified_at: "2026-12-16T10:13:38+00:00"
 last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
 last_source_change_at: "2026-12-16T11:22:40+00:00"
-source_fingerprint: "sha256:3a9b55890da47944457409e8afc74eca8cb773ae54eda6d564821c95bb44f299"
+source_fingerprint: "sha256:fde068b1daaa4297794523362b5f478b3084ec190181894f9f105c1b4e78c58c"
 ---
 
 # Local Desktop Code Mode
