@@ -9,10 +9,10 @@ tags: ["release", "version", "lockfile", "build"]
 source_paths: [".cargo/config.toml", ".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitmodules", "Cargo.lock", "Cargo.toml", "crates/desktop-app/Cargo.toml", "crates/desktop-core/Cargo.toml", "crates/desktop-mcp/Cargo.toml", "crates/desktop-mcp/build.rs", "crates/desktop-policy/Cargo.toml", "packaging/licenses/code-mode/README.md", "packaging/macos/Info.plist", "patches/helper-parity.json", "patches/helper-parity.patch", "scripts/check-pins.mjs", "scripts/code-mode-build.test.mjs", "scripts/helper-overlay.test.mjs", "scripts/library-boundary.test.mjs", "scripts/prepare-code-mode.mjs", "scripts/prepare-helper.mjs", "scripts/release-target.mjs", "scripts/release-workflows.test.mjs"]
 related_specs: ["feature.local-code-mode", "feature.http-startup-port"]
 last_doc_update_at: "2026-12-16T11:22:40+00:00"
-last_verified_at: "2026-12-16T10:50:55+00:00"
-last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_at: "2026-12-16T11:22:40+00:00"
+last_verified_at: "2026-12-17T03:51:19+00:00"
+last_verified_code_commit: "6635e9249024a6722c0e374b4b57a5d149c35eaa"
+last_source_change_commit: "aa61c076c9c724bf899db0d1dce55e4930e243db"
+last_source_change_at: "2026-12-17T01:54:46+07:00"
 source_fingerprint: "sha256:30f92b3ea58c25a33c16724c2532786cc6d67a4d4652af8708a1e46919bdd310"
 ---
 

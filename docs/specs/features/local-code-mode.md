@@ -8,11 +8,11 @@ summary: "Run bounded, read-only JavaScript over stdio or authenticated loopback
 tags: ["desktop", "sandbox", "mcp", "authorization"]
 source_paths: ["crates/desktop-app/src/exec.rs", "crates/desktop-app/src/ui/settings_screen.rs", "crates/desktop-app/tests/code_mode_stdio.rs", "crates/desktop-mcp/src/code_mode.rs", "crates/desktop-mcp/src/code_mode/broker.rs", "crates/desktop-mcp/src/code_mode/protocol.rs", "crates/desktop-mcp/src/embedded_runner.rs", "crates/desktop-mcp/src/handlers/mod.rs", "crates/desktop-mcp/src/handlers/read.rs", "crates/desktop-mcp/src/http.rs", "crates/desktop-mcp/src/rmcp_server.rs", "crates/desktop-mcp/src/session.rs", "crates/desktop-mcp/tests/code_mode.rs", "crates/desktop-mcp/tests/transport.rs", "crates/desktop-policy/src/config.rs", "crates/desktop-policy/src/gate.rs"]
 related_specs: ["workflow.release", "feature.http-startup-port"]
-last_doc_update_at: "2026-12-16T11:22:40+00:00"
-last_verified_at: "2026-12-16T10:13:38+00:00"
-last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_at: "2026-12-16T11:22:40+00:00"
+last_doc_update_at: "2026-12-17T03:51:19+00:00"
+last_verified_at: "2026-12-17T03:51:19+00:00"
+last_verified_code_commit: "6635e9249024a6722c0e374b4b57a5d149c35eaa"
+last_source_change_commit: "6635e9249024a6722c0e374b4b57a5d149c35eaa"
+last_source_change_at: "2026-12-17T02:26:31+07:00"
 source_fingerprint: "sha256:fde068b1daaa4297794523362b5f478b3084ec190181894f9f105c1b4e78c58c"
 ---
 
@@ -37,10 +37,12 @@ separate.
 - `desktop_status` reports this client's connection state. `desktop_capabilities`
   reports platform features, not whether OS capture or input permission has been
   granted. On X11 it reports foreground input unsupported and still advertises
-  window capture capability. Only an attributed direct `desktop_connect` for the same client makes
-  `desktop_window_count` available.
+  window capture capability. Only an attributed direct `desktop_connect` for the
+  same client makes `desktop_window_count` available.
 - Counts include only individually allowed, positively attributed native windows,
-  even if Allow all apps is on. Own, refused, and stale targets are excluded. No
+  even if Allow all apps is on. With no individual approvals, the count is zero
+  without a scan. Repeated calls in one program reuse the count but recheck
+  authorization. Own, refused, and stale targets are excluded. No
   window titles, identifiers, or contents are returned. A scan that cannot be
   safely completed fails rather than returning a partial count.
 - The broker permits one program at a time per server, with 2,048 UTF-8 source
@@ -51,8 +53,10 @@ separate.
 
 ## Interfaces and data
 
-The public tools use a query string (up to 80 UTF-8 bytes) or a code string;
-the broker's three method calls take an empty object. The host starts the
+Pass `{"query":""}` to `code_mode_search` for all three signatures. The required
+query accepts up to 80 UTF-8 bytes and matches a substring of the method name or
+description. Pass a `code` string to `code_mode`; each method inside the program
+takes an empty object. The host starts the
 application's one-shot embedded runner, with a cleared environment and bounded
 private pipes. Programs run in the packaged WebAssembly guest, not in a local
 shell or a hosted service. The application does not fetch a runtime at launch.

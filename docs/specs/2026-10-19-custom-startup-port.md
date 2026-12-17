@@ -9,10 +9,10 @@ tags: ["http", "startup", "stdio", "configuration"]
 source_paths: ["crates/desktop-app/src/cli.rs", "crates/desktop-app/src/controller.rs", "crates/desktop-app/src/controller_tests.rs", "crates/desktop-app/src/exec.rs", "crates/desktop-app/src/gui.rs", "crates/desktop-app/src/ui/settings_screen.rs", "crates/desktop-app/tests/startup_port.rs", "crates/desktop-mcp/src/http.rs", "crates/desktop-policy/src/config.rs"]
 related_specs: ["feature.local-code-mode", "workflow.release"]
 last_doc_update_at: "2026-12-16T10:13:38+00:00"
-last_verified_at: "2026-12-16T10:13:38+00:00"
-last_verified_code_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_commit: "5cad717cbd15ab0d0bb54ff97cd4e302aa43620e"
-last_source_change_at: "2026-12-16T11:22:40+00:00"
+last_verified_at: "2026-12-17T03:51:19+00:00"
+last_verified_code_commit: "6635e9249024a6722c0e374b4b57a5d149c35eaa"
+last_source_change_commit: "aa61c076c9c724bf899db0d1dce55e4930e243db"
+last_source_change_at: "2026-12-17T01:54:46+07:00"
 source_fingerprint: "sha256:d75e2f22be99d74d53efd0a8a31284e4f41b419c62cfc1e48ab485c85e114b72"
 ---
 
