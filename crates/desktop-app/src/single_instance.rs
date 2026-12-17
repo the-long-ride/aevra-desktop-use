@@ -20,6 +20,7 @@ use std::time::Duration;
 const LOCK_FILE: &str = "ui.lock";
 const PORT_FILE: &str = "ui.port";
 const SHOW: &str = "show";
+const WAKE_IO_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub enum Acquired {
     /// This process is the UI. Keep the value alive for as long as it should be.
@@ -44,7 +45,9 @@ impl Instance {
             while !stop.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
-                        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+                        if configure_wake_stream(&stream).is_err() {
+                            continue;
+                        }
                         let mut line = String::new();
                         if BufReader::new(&mut stream).read_line(&mut line).is_ok()
                             && line.trim() == SHOW
@@ -75,6 +78,14 @@ impl Drop for Instance {
             let _ = handle.join();
         }
     }
+}
+
+fn configure_wake_stream(stream: &TcpStream) -> std::io::Result<()> {
+    // Some platforms (including macOS) inherit nonblocking mode from accept().
+    // Keep the listener pollable but let this stream wait for the wake message.
+    stream.set_read_timeout(Some(WAKE_IO_TIMEOUT))?;
+    stream.set_write_timeout(Some(WAKE_IO_TIMEOUT))?;
+    stream.set_nonblocking(false)
 }
 
 fn lock_path(dir: &Path) -> PathBuf {
@@ -194,6 +205,31 @@ mod tests {
         // Each signal now waits for an acknowledgement after the callback.
         assert_eq!(shown.load(Ordering::SeqCst), 2);
         drop(instance);
+    }
+
+    #[test]
+    fn an_accepted_nonblocking_stream_waits_for_wake_data() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        // Exercise the accepted-stream mode even on platforms that do not inherit it.
+        stream.set_nonblocking(true).unwrap();
+        configure_wake_stream(&stream).unwrap();
+        assert_eq!(stream.write_timeout().unwrap(), Some(WAKE_IO_TIMEOUT));
+
+        let start = std::time::Instant::now();
+        let error = std::io::Read::read(&mut stream, &mut [0]).unwrap_err();
+        assert!(matches!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        ));
+        // A nonblocking read would have failed immediately with WouldBlock.
+        assert!(start.elapsed() >= WAKE_IO_TIMEOUT / 2);
+
+        client.write_all(b"show\n").unwrap();
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        assert_eq!(line, "show\n");
     }
 
     #[test]
