@@ -13,7 +13,7 @@ impl GuiApp {
             if cfg!(target_os="macos") {
                 ui.label("Allow Accessibility for app control and Screen Recording for screenshots in System Settings > Privacy & Security. Reconnect the MCP client after changing permissions.");
             } else if cfg!(target_os="linux") {
-                ui.label("AX/AT-SPI semantic actions use the accessibility bus. X11 needs XTest and a compositing window manager. GNOME Wayland needs the Aevra Desktop Access companion with access enabled and the helper path approved in its panel menu; locking or pausing revokes access. KDE KWin 6.6 needs its native companion and a private helper-path grant; lock/restart requires a fresh grant and reconnect.");
+                ui.label("AT-SPI semantic actions use the accessibility bus. X11 supports authorized window capture and semantic actions, not foreground clicks, typing, keys, or scrolling. GNOME Wayland needs the Aevra Desktop Access companion with access enabled and the helper path approved in its panel menu; locking or pausing revokes access. KDE KWin 6.6 needs its native companion and a private helper-path grant; lock/restart requires a fresh grant and reconnect.");
             } else {
                 ui.label("Desktop control needs an interactive user session. Protected desktops and elevated targets are refused.");
             }
@@ -21,6 +21,24 @@ impl GuiApp {
         });
         ui.add_space(16.0);
         self.draw_agents_section(ui);
+        ui.add_space(16.0);
+        theme::group(ui).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            theme::group_title(ui, "Code Mode");
+            let mut enabled = self.config.code_mode_enabled;
+            if ui
+                .add_enabled(
+                    self.problem.is_none(),
+                    egui::Checkbox::new(&mut enabled, "Enable local Code Mode"),
+                )
+                .changed()
+            {
+                let mut next = self.config.clone();
+                next.code_mode_enabled = enabled;
+                self.commit(next);
+            }
+            ui.label("Off by default. Isolated JavaScript can combine this client’s connection status, platform capabilities, and counts of individually allowed windows. It cannot capture screens or send input. Reconnect clients that cache tool lists.");
+        });
         ui.add_space(16.0);
         theme::group(ui).show(ui, |ui| {
             ui.set_min_width(ui.available_width());

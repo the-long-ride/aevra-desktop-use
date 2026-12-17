@@ -25,6 +25,9 @@ use std::time::Duration;
 
 /// Shared `main` of `aevra-desktop` and `aevra-desktop-cli`; `program` prefixes errors.
 pub fn run_main(program: &str, allow_gui: bool) -> ExitCode {
+    if let Some(exit) = desktop_mcp::code_mode_child() {
+        return exit;
+    }
     let command = match crate::cli::parse(std::env::args().skip(1)) {
         Ok(command) => command,
         Err(error) => {

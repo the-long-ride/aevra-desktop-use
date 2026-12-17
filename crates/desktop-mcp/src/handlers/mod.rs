@@ -8,6 +8,7 @@ mod read;
 mod read_guard;
 
 use crate::apps::AppCatalog;
+use crate::code_mode;
 use crate::leases::Leases;
 use crate::session::Session;
 use crate::tools;
@@ -36,14 +37,23 @@ pub struct Platform {
 impl Platform {
     /// Adapter availability; live permission readiness comes from backend connect.
     pub fn native() -> Self {
-        Self::for_os(std::env::consts::OS)
+        let scoped_wayland = cfg!(target_os = "linux")
+            && (std::env::var_os("WAYLAND_DISPLAY").is_some()
+                || std::env::var("XDG_SESSION_TYPE").is_ok_and(|value| value == "wayland"));
+        Self::for_session(std::env::consts::OS, scoped_wayland)
     }
 
+    /// Without a known compositor session, Linux advertises capture only.
     pub fn for_os(os: &str) -> Self {
-        let supported = matches!(os, "windows" | "macos" | "linux");
+        Self::for_session(os, false)
+    }
+
+    fn for_session(os: &str, scoped_wayland: bool) -> Self {
+        let desktop = matches!(os, "windows" | "macos");
+        let linux = os == "linux";
         Self {
-            foreground_input: supported,
-            capture: supported,
+            foreground_input: desktop || (linux && scoped_wayland),
+            capture: desktop || linux,
         }
     }
 
@@ -55,6 +65,24 @@ impl Platform {
         } else {
             "linux"
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn desktop_foreground_support_requires_a_scoped_linux_session() {
+    for (os, wayland, input, capture) in [
+        ("linux", false, false, true),
+        ("linux", true, true, true),
+        ("windows", false, true, true),
+        ("macos", false, true, true),
+        ("unknown", true, false, false),
+    ] {
+        let platform = Platform::for_session(os, wayland);
+        assert_eq!(
+            (platform.foreground_input, platform.capture),
+            (input, capture)
+        );
     }
 }
 
@@ -77,6 +105,8 @@ pub struct Server {
     pub(crate) apps: Arc<dyn AppCatalog>,
     pub(crate) self_pid: u32,
     pub(crate) platform: Platform,
+    pub(crate) code_mode_slots: tokio::sync::Semaphore,
+    pub(crate) code_mode_exe: Option<std::path::PathBuf>,
 }
 
 impl Server {
@@ -94,6 +124,8 @@ impl Server {
             apps,
             self_pid: std::process::id(),
             platform: Platform::native(),
+            code_mode_slots: tokio::sync::Semaphore::new(1),
+            code_mode_exe: std::env::current_exe().ok(),
         }
     }
 
@@ -105,6 +137,13 @@ impl Server {
 
     pub fn with_platform(mut self, platform: Platform) -> Self {
         self.platform = platform;
+        self
+    }
+
+    /// Compile-time test harness executable; never derived from a client, config or PATH.
+    #[doc(hidden)]
+    pub fn with_test_runner(mut self, binary: &'static str) -> Self {
+        self.code_mode_exe = Some(binary.into());
         self
     }
 
@@ -131,9 +170,17 @@ impl Server {
     /// Runs one tool call and records exactly one activity entry.
     pub async fn call(&self, owner: &str, name: &str, args: Value) -> CallToolResult {
         let args = if args.is_null() { json!({}) } else { args };
-        let known = tools::schema_for(name);
+        let is_code_mode = matches!(name, code_mode::TOOL_NAME | code_mode::SEARCH_NAME);
+        let known = if is_code_mode {
+            self.config()
+                .code_mode_enabled
+                .then(|| code_mode::schema(name))
+        } else {
+            tools::schema_for(name)
+        };
         let logged_name: String = name.chars().take(64).collect();
-        let mut entry = entry_for(&logged_name, &args);
+        let logged_args = if is_code_mode { &Value::Null } else { &args };
+        let mut entry = entry_for(&logged_name, logged_args);
         let result = match known {
             None => Err(DesktopError::new(
                 "INVALID_REQUEST",
@@ -172,8 +219,12 @@ impl Server {
         entry: &mut ActivityEntry,
     ) -> Result<Output, DesktopError> {
         match name {
+            code_mode::SEARCH_NAME => code_mode::search(self, args).map(Output::Json),
+            code_mode::TOOL_NAME => code_mode::execute(self, owner, args)
+                .await
+                .map(Output::Json),
             "desktop_status" => self.status(),
-            "desktop_connect" => self.connect().await,
+            "desktop_connect" => self.connect(owner).await,
             "desktop_disconnect" => self.disconnect().await,
             "desktop_apps" => self.apps_tool().await,
             "desktop_windows" => self.windows(entry).await,

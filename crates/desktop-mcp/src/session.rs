@@ -41,12 +41,22 @@ enum Focus {
 struct State {
     backend: Option<BackendHandle>,
     capabilities: Option<Capabilities>,
+    code_mode_owner: Option<String>,
     epoch: u64,
     next_ref: u64,
     refs: HashMap<String, ForegroundRef>,
     focus: Focus,
     /// The first sensitive node of the last foreground describe, if any.
     sensitive_in_view: Option<&'static str>,
+}
+
+/// Immutable per-client authorization snapshot. A new connection or a
+/// changed capability set must invalidate any in-flight Code Mode pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CodeModeSnapshot {
+    pub epoch: u64,
+    pub connected: bool,
+    pub can_count: bool,
 }
 
 pub struct Session {
@@ -70,6 +80,7 @@ impl Session {
             state: Mutex::new(State {
                 backend: None,
                 capabilities: None,
+                code_mode_owner: None,
                 epoch: 0,
                 next_ref: 1,
                 refs: HashMap::new(),
@@ -83,6 +94,14 @@ impl Session {
     /// Reconnects: drops the old connection, bumps the epoch, clears every ref
     /// and lease, then asks the backend to connect.
     pub async fn connect(&self, h: &BackendHandle) -> Result<Capabilities, DesktopError> {
+        self.connect_for_owner(h, None).await
+    }
+
+    pub(crate) async fn connect_for_owner(
+        &self,
+        h: &BackendHandle,
+        owner: Option<&str>,
+    ) -> Result<Capabilities, DesktopError> {
         let epoch = self.invalidate();
         let reply = h.call_typed(Call::Connect).await?;
         let Reply::Capabilities(caps) = reply else {
@@ -97,6 +116,7 @@ impl Session {
         }
         s.backend = Some(h.clone());
         s.capabilities = Some(caps);
+        s.code_mode_owner = owner.map(str::to_owned);
         Ok(caps)
     }
 
@@ -110,6 +130,7 @@ impl Session {
         let epoch = s.epoch;
         s.backend = None;
         s.capabilities = None;
+        s.code_mode_owner = None;
         s.refs.clear();
         s.focus = Focus::Known(None);
         s.sensitive_in_view = None;
@@ -143,6 +164,47 @@ impl Session {
                 "No desktop session is connected. Call desktop_connect first.",
             )),
         }
+    }
+
+    /// Only the actor who established this connection may observe its readiness.
+    pub(crate) fn code_mode_snapshot(&self, owner: &str) -> CodeModeSnapshot {
+        let state = self.state.lock().unwrap();
+        let connected = state.backend.is_some() && state.code_mode_owner.as_deref() == Some(owner);
+        let attributed = state
+            .capabilities
+            .is_some_and(|c| c.attribution && c.background_actions == Some(true));
+        CodeModeSnapshot {
+            epoch: state.epoch,
+            connected,
+            can_count: connected && attributed,
+        }
+    }
+
+    pub(crate) fn require_code_mode(
+        &self,
+        owner: &str,
+    ) -> Result<(BackendHandle, u64), DesktopError> {
+        let s = self.state.lock().unwrap();
+        let Some(backend) = s
+            .backend
+            .as_ref()
+            .filter(|_| s.code_mode_owner.as_deref() == Some(owner))
+        else {
+            return Err(DesktopError::new(
+                "DESKTOP_NOT_CONNECTED",
+                "Call desktop_connect from this MCP client first.",
+            ));
+        };
+        if !s
+            .capabilities
+            .is_some_and(|caps| caps.attribution && caps.background_actions == Some(true))
+        {
+            return Err(DesktopError::new(
+                "DESKTOP_CODE_MODE_UNAVAILABLE",
+                "Window attribution is unavailable for this desktop session.",
+            ));
+        }
+        Ok((backend.clone(), s.epoch))
     }
 
     pub fn status(&self) -> SessionStatus {

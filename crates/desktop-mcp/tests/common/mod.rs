@@ -45,6 +45,7 @@ pub struct FakeState {
     pub toggle_state: Option<String>,
     pub signature: u32,
     pub read_replacement: Option<FakeWindow>,
+    pub identity_gate: Option<std::sync::mpsc::Receiver<()>>,
     pub connect_gate: Option<std::sync::mpsc::Receiver<()>>,
     pub read_gate: Option<std::sync::mpsc::Receiver<()>>,
     /// Instance reported by describeBackground instead of the real one.
@@ -220,6 +221,11 @@ impl DesktopBackend for FakeBackend {
         request: TargetIdentityRequest,
     ) -> Result<TargetIdentityResult, String> {
         self.record("targetIdentity");
+        let gate = self.state.lock().unwrap().identity_gate.take();
+        if let Some(gate) = gate {
+            gate.recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+        }
         let w = self.find(&request.window_id)?;
         Ok(TargetIdentityResult {
             window: w.identity,
@@ -365,6 +371,7 @@ pub fn harness(windows: Vec<FakeWindow>, allowed: Vec<AllowedApp>) -> Harness {
         ActivityLog::new(dir.path()),
         Arc::new(EmptyCatalog),
     )
+    .with_test_runner(env!("CARGO_BIN_EXE_aevra-desktop-code-mode"))
     .with_self_pid(SELF_PID)
     .with_platform(Platform {
         foreground_input: true,

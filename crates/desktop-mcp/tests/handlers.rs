@@ -535,15 +535,42 @@ async fn foreground_input_is_unsupported_where_the_platform_says_so() {
     assert!(!c.contains(&"capture".to_string()));
 }
 
-#[cfg(not(windows))]
 #[tokio::test]
-async fn native_platform_off_windows_offers_foreground_adapter() {
-    assert!(desktop_mcp::Platform::native().foreground_input);
+async fn unbound_linux_keeps_authorized_capture_and_semantic_actions() {
+    let mut h = harness_with_notepad();
+    h.server = h
+        .server
+        .with_platform(desktop_mcp::Platform::for_os("linux"));
+    h.state.lock().unwrap().capabilities = Some(desktop_core::Capabilities {
+        input: false,
+        capture: true,
+        tree: true,
+        attribution: true,
+        background_actions: Some(true),
+    });
+    connect(&h).await;
+    let status = text_json(&call(&h, "desktop_status", json!({})).await);
+    assert_eq!(status["capabilities"]["input"], false);
+    assert_eq!(status["capabilities"]["capture"], true);
+    let r = call(&h, "desktop_click", json!({"x": 1, "y": 1})).await;
+    assert_eq!(error_code(&r), "DESKTOP_INPUT_UNSUPPORTED");
+    let capture = call(&h, "desktop_capture", json!({"windowId": "1"})).await;
+    assert!(!is_error(&capture), "{capture:?}");
+    let (snapshot, lease, refs) = describe_bg(&h, "1").await;
+    let action = call(
+        &h,
+        "desktop_invoke",
+        json!({"windowId": "1", "windowLeaseId": lease, "snapshotId": snapshot, "ref": refs[0]}),
+    )
+    .await;
+    assert!(!is_error(&action), "{action:?}");
+    assert!(h.state.lock().unwrap().acts.is_empty());
+    assert_eq!(h.state.lock().unwrap().background_acts.len(), 1);
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]
-async fn native_platform_on_windows_supports_foreground_input_and_capture() {
+async fn native_platform_on_windows_or_mac_supports_foreground_input_and_capture() {
     let p = desktop_mcp::Platform::native();
     assert!(p.foreground_input && p.capture);
 }
@@ -619,10 +646,13 @@ async fn apply_config_releases_leases_of_removed_apps_only() {
 
 #[test]
 fn portable_platforms_offer_native_adapters_without_claiming_permission() {
-    for os in ["windows", "macos", "linux"] {
+    for os in ["windows", "macos"] {
         let p = desktop_mcp::Platform::for_os(os);
         assert!(p.foreground_input && p.capture, "{os}");
     }
+    let linux_without_scoped_companion = desktop_mcp::Platform::for_os("linux");
+    assert!(!linux_without_scoped_companion.foreground_input);
+    assert!(linux_without_scoped_companion.capture);
     let p = desktop_mcp::Platform::for_os("unknown");
     assert!(!p.foreground_input && !p.capture);
 }

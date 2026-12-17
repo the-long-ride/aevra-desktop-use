@@ -1,6 +1,6 @@
 # aevra-desktop
 
-Latest release: **1.0.0**. Current source version: **1.1.0** (not released yet; see the [changelog](CHANGELOG.md)).
+Latest release: **1.1.0**. Current source version: **1.2.0** (not released yet; see the [changelog](CHANGELOG.md)).
 
 A native desktop-control MCP server. It runs the desktop backends from
 [aevra](https://github.com/the-long-ride/aevra) in-process and exposes the `desktop_*` tools to
@@ -48,11 +48,11 @@ See the [startup-port specification](docs/specs/2026-10-19-custom-startup-port.m
 and [1.0.0 changelog](CHANGELOG.md#100---2026-10-19) for its invocation-only scope,
 Settings behavior and existing-instance recovery.
 
-The native UI now groups controls with clearer borders and spacing, uses Aevra's canonical logo, and provides a responsive Activity toolbar plus author/source links. Foreground capture/input adapters cover Windows, macOS 13+, Ubuntu X11, GNOME Wayland and KDE KWin 6.6; consult the [platform table](#tools-and-platform-support) for runtime prerequisites and acceptance limits.
+The native UI now groups controls with clearer borders and spacing, uses Aevra's canonical logo, and provides a responsive Activity toolbar plus author/source links. Window capture is supported on Windows, macOS 13+, Ubuntu X11, GNOME Wayland and KDE KWin 6.6. Foreground clicks, typing, keys and scrolling are not available on X11; see the [platform table](#tools-and-platform-support) for alternatives and prerequisites.
 
 Window reads carry the original authorized identity and recheck the current allowlist before returning data. Disconnect/reconnect invalidates session generations, pending connect/read completions and stale refs/mappings. GNOME refuses Shell-owned keyboard input and handles decorated frame/buffer geometry; KDE wheel input accepts fractional native pointer positions.
 
-The additional native/UI work above is recorded under [1.0.0](CHANGELOG.md#100---2026-10-19); the source tree is at the unreleased version **1.1.0**. Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
+The additional native/UI work above is recorded under [1.0.0](CHANGELOG.md#100---2026-10-19); the source tree is at the unreleased version **1.2.0**. This minor update adds optional local Code Mode; see the [Code Mode specification](docs/specs/features/local-code-mode.md) and [1.2.0 changelog](CHANGELOG.md#120---unreleased). Native macOS, physical-GPU capture and production Wayland approval/lock acceptance remain open. The browser project's pinned drivers are released independently.
 
 ## Install
 
@@ -210,6 +210,38 @@ backups and repositories, and use **Regenerate** if one leaks. On Unix a new con
 mode `0600` and an existing file keeps its permissions. The default stdio transport writes no
 token anywhere.
 
+## Local Code Mode (optional)
+
+Open **Settings → Code Mode** and turn on **Enable local Code Mode**. In a headless configuration, set `"codeModeEnabled": true` in the server's existing configuration file. The setting is off by default. Reconnect clients that cache the MCP tool list after changing it.
+
+On stdio and authenticated loopback HTTP, call `code_mode_search` with
+`{"query":""}` to see the three available JavaScript method signatures. Search
+never lists apps or windows. Pass an async function body as `code_mode`'s
+`code` string. Only its final JSON value is returned, not intermediate reads.
+
+```js
+const caps = await tools.desktop_capabilities({});
+if (!caps.windowCountSupported) return { checked: false };
+const { count } = await tools.desktop_window_count({});
+return { checked: true, anyOpen: count > 0 };
+```
+
+- `desktop_status({})` reports whether **this client** connected.
+  `desktop_capabilities({})` reports platform features, not live OS grants.
+  `windowCountSupported` requires an attributed connection for this client.
+- For counts, first add individual apps to **Allowed apps**, then use the direct
+  `desktop_connect` tool from this client. Even **Allow all apps** does not
+  count other windows. A run scans once, revalidating authority on every read
+  and before returning. Reconnects and policy changes invalidate pending results.
+  No titles, identifiers, or window content are exposed.
+- Each program runs in a fresh local WebAssembly sandbox with no host filesystem,
+  network, screen capture, input, or permission-prompt APIs. Code Mode does not
+  use a hosted service. The runner accepts 2,048 UTF-8 source bytes, eight calls,
+  and an 8 KiB JSON result, with one run at a time per server and a five-second
+  deadline. A scan can inspect up to 256 reported windows and 32 candidates
+  within four seconds. A failed or over-budget observation returns an error,
+  never a partial result. Direct tools and app permissions do not change.
+
 ## Tools and platform support
 
 Seventeen tools, with the names and input schemas of aevra's desktop tools, minus
@@ -220,9 +252,9 @@ Seventeen tools, with the names and input schemas of aevra's desktop tools, minu
 | Session, app/window discovery, describe         | yes     | AX permission                                                 | AT-SPI provider                                     |
 | Semantic actions, leases and `desktop_act_many` | yes     | AX                                                            | AT-SPI                                              |
 | `desktop_capture`                               | yes     | ScreenCaptureKit; Screen Recording; native acceptance pending | Ubuntu X11 Composite; GNOME and KWin 6.6 companions |
-| Foreground click/type/key/scroll                | yes     | CoreGraphics; Accessibility; native acceptance pending        | Ubuntu X11 XTest; GNOME and KWin 6.6 companions     |
+| Foreground click/type/key/scroll                | yes     | CoreGraphics; Accessibility; native acceptance pending        | GNOME and KWin 6.6 companions; refused on X11      |
 
-Capture and input readiness are probed separately. `doctor` reports recovery steps, and missing runtime permission returns `DESKTOP_PERMISSION_REQUIRED`. All operations retain the app allowlist; whole-desktop capture remains refused. **Ubuntu X11, GNOME Wayland and KDE KWin 6.6 have native adapters.** GNOME needs the bundled Aevra Desktop Access companion: install/enable its extension, enable access, connect once, approve the actual helper path in its panel menu and reconnect. Lock/pause revokes access. Native GNOME 50/Ubuntu 26.04 fixtures run through both repositories; GNOME 46 CI is configured. KDE KWin 6.6 now has a native companion built against the exact compositor version; see the [roadmap](docs/ROADMAP.md) and [Wayland setup](https://github.com/the-long-ride/aevra/blob/main/docs/user-manual/22-wayland-desktop.md). XWayland and privileged uinput fallback remain refused.
+Capture and input readiness are probed separately. `doctor` reports recovery steps, and missing runtime permission returns `DESKTOP_PERMISSION_REQUIRED`. On X11, foreground input returns `DESKTOP_INPUT_UNSUPPORTED` because it cannot be confined to the approved window. Attributed window capture and authorized target-bound AT-SPI semantic actions remain available. All operations retain the app allowlist; whole-desktop capture remains refused. GNOME needs the bundled Aevra Desktop Access companion: install/enable its extension, enable access, connect once, approve the actual helper path in its panel menu and reconnect. Lock/pause revokes access. Native GNOME 50/Ubuntu 26.04 fixtures run through both repositories; GNOME 46 CI is configured. KDE KWin 6.6 now has a native companion built against the exact compositor version; see the [roadmap](docs/ROADMAP.md) and [Wayland setup](https://github.com/the-long-ride/aevra/blob/main/docs/user-manual/22-wayland-desktop.md). XWayland and privileged uinput fallback remain refused.
 
 Background actions go through the platform accessibility API (UI Automation, AX, AT-SPI) and do
 not move the mouse or type into whatever has focus. An app may still take focus when a control
@@ -258,20 +290,29 @@ aevra-desktop --version
 
 ## Build from source
 
+The local Code Mode runner is built into both desktop and CLI binaries. Before
+the first build/test, and whenever the runner revision changes, prepare the
+WebAssembly guest from the same immutable Git revision as its Rust host. Run
+the preparation step natively on each OS and architecture; precompiled bytes
+are target-specific and are not part of the source checkout. No
+Node.js, helper daemon or runtime download is required after installation.
+
 The source uses the aevra v1.2.1 submodule plus a reviewed canonical helper overlay exported from the sibling Aevra repository. Run `node scripts/prepare-helper.mjs` after initializing submodules. The overlay is hash-checked, idempotent, and refuses local edits; it does not change the pinned base revision.
 
 ```sh
 git clone --recurse-submodules https://github.com/the-long-ride/aevra-desktop-use aevra-desktop
 cd aevra-desktop
 node scripts/prepare-helper.mjs
-cargo build --release
+rustup target add wasm32-wasip1
+node scripts/prepare-code-mode.mjs
+cargo build --release --locked
 ```
 
-Needs a recent stable Rust (1.95 or newer) and Node.js 24 for `scripts/check-pins.mjs`, which
-checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; native input needs the X11/XTest session and capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
+Use stable Rust 1.97.1 or newer and Node.js 24 for `scripts/check-pins.mjs`, which
+checks that `crates/desktop-core` consumes the prepared canonical helper library without mirroring native platform dependencies. Linux builds need `libwayland-dev` and `libxkbcommon-dev`; foreground input needs a supported Wayland companion; X11 window capture needs a compositing window manager. The native Windows test builds aevra's WinForms fixture and needs
 the .NET 8 SDK; it skips itself without one.
 
-See `docs/specs/` for the design.
+See the [specification index](docs/specs/INDEX.md) for Code Mode, the HTTP startup port and the release workflow.
 
 ## Native capture/input verification
 

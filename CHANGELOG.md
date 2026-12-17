@@ -1,8 +1,23 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - Unreleased
 
-## [1.1.0] - Unreleased
+### Added
+
+- Add optional [local JavaScript Code Mode](docs/specs/features/local-code-mode.md) to both MCP transports. Discover read-only methods with `code_mode_search` and combine connection status, platform capabilities and window counts with `code_mode`. Only individually allowed apps count, even when **Allow all apps** is on.
+
+### Security
+
+- Update MCP, async I/O, JSON, URL and platform dependencies to patched versions identified by the locked dependency audit.
+- Update the separately pinned Code Mode runner to a Core revision using patched Wasmtime 50.0.4. The guest contract and native helper gitlink are unchanged.
+- Refuse X11 foreground clicks, typing, keys and scrolling because the transport cannot confine delivery to the approved window. Attributed capture and authorized AT-SPI semantic actions remain supported.
+- Code Mode is off by default. It executes in a fresh, bounded local sandbox without host filesystem, network, capture, input, or permission-prompt access. An attributed direct connection is required for counts. Policy and session changes invalidate pending results.
+
+### Packaging
+
+- Build the sandbox guest from the pinned source for each target and embed it in the Desktop and headless CLI binaries. The app allowlist and canonical native-helper gitlink are unchanged.
+
+## [1.1.0] - 2026-11-29
 
 ### Added
 

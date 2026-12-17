@@ -1,9 +1,33 @@
+---
+schema_version: 1
+id: "feature.http-startup-port"
+title: "Custom HTTP startup port"
+kind: "feature"
+status: "verified"
+summary: "Choose a loopback GUI HTTP port for one invocation while keeping saved configuration and stdio unchanged."
+tags: ["http", "startup", "stdio", "configuration"]
+source_paths: ["crates/desktop-app/src/cli.rs", "crates/desktop-app/src/controller.rs", "crates/desktop-app/src/controller_tests.rs", "crates/desktop-app/src/exec.rs", "crates/desktop-app/src/gui.rs", "crates/desktop-app/src/ui/settings_screen.rs", "crates/desktop-app/tests/startup_port.rs", "crates/desktop-mcp/src/http.rs", "crates/desktop-policy/src/config.rs"]
+related_specs: ["feature.local-code-mode", "workflow.release"]
+last_doc_update_at: "2026-12-16T10:13:38+00:00"
+last_verified_at: "2026-12-17T03:51:19+00:00"
+last_verified_code_commit: "6635e9249024a6722c0e374b4b57a5d149c35eaa"
+last_source_change_commit: "aa61c076c9c724bf899db0d1dce55e4930e243db"
+last_source_change_at: "2026-12-17T01:54:46+07:00"
+source_fingerprint: "sha256:d75e2f22be99d74d53efd0a8a31284e4f41b419c62cfc1e48ab485c85e114b72"
+---
+
 # Custom HTTP startup port
 
 Status: implemented in source version **1.0.0**.
 Date: **2026-10-19**, Asia/Saigon.
 
-## Scope and syntax
+## Purpose and boundaries
+
+Use an invocation-only HTTP port without changing the saved configuration or
+the separate window wake-up endpoint. This specification describes the GUI;
+the standalone CLI's explicit `serve` command is a separate headless path.
+
+## Observable behavior
 
 The default GUI mode opens the tray/allowlist window and, when enabled in
 Settings, serves MCP on loopback HTTP. It accepts these equivalent startup forms:
@@ -64,7 +88,14 @@ OS-assigned loopback port and records that port in `ui.port`. The HTTP startup
 option does not choose or persist the wake-up port. Loopback-only HTTP binding,
 bearer-token authorization and existing Host/Origin checks remain in force.
 
-## Verification and boundaries
+## Code map
+
+- `crates/desktop-app/src/cli.rs` — parses startup port, aliases and subcommand boundaries.
+- `crates/desktop-app/src/gui.rs` and `crates/desktop-app/src/controller.rs` — fixed invocation port and live HTTP configuration.
+- `crates/desktop-app/src/ui/settings_screen.rs` — effective port, read-only persisted setting and client snippet.
+- `crates/desktop-app/tests/startup_port.rs` and `crates/desktop-app/src/controller_tests.rs` — CLI errors, native fixture and listener reload coverage.
+
+## Verification
 
 Parser tests cover both aliases/forms, boundaries, malformed values, duplicate
 aliases and rejection on stdio/diagnostic commands. Executable tests prove invalid
@@ -84,5 +115,9 @@ cargo test -p desktop-app --test startup_port -- --include-ignored --nocapture
 
 The feature does not add a background-service installer or change native desktop
 backend authorization. Independent macOS, GPU/Wayland and native backend
-acceptance limits remain documented in the [roadmap](../ROADMAP.md) and
-[README](../../README.md).
+acceptance limits remain documented in the repository `docs/ROADMAP.md` and `README.md`.
+
+## Related documentation
+
+- [Local Desktop Code Mode](features/local-code-mode.md)
+- [Build, version and release](workflows/release.md)
